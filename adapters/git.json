@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "git.windows",
+  "displayName": "Git for Windows",
+  "version": "0.2.0",
+  "namePattern": "^Git(?: [0-9]+(?:\\.[0-9]+)*(?:\\.windows\\.[0-9]+)?)?(?: \\((?:64-bit|32-bit|x64|x86)\\))?$",
+  "publisherPattern": "^(?:The )?Git Development Community$",
+  "strategy": "计划：重新安装 Git，审阅并恢复选定的全局配置",
+  "validation": "discovery-only",
+  "sources": [
+    "https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup",
+    "https://git-scm.com/docs/git-config"
+  ],
+  "notes": [
+    ".gitconfig 和 .config/git/config 可能包含姓名、邮箱、代理凭据、助手命令及其他路径，默认不选择。只读取位置元数据，不执行 Git 配置中的命令。",
+    "Git 的 HOME、XDG_CONFIG_HOME、GIT_CONFIG_GLOBAL 或 include/includeIf 可改变实际位置，本规则只检查 Windows 用户目录下的默认候选。",
+    "不包含 SSH 私钥、凭据文件、凭据管理器数据、项目仓库及其 .git/config；项目与凭据应另行处理。ProgramData 下的配置可能属于全机策略，需审阅。"
+  ],
+  "locations": [
+    { "label": "用户全局配置（需审阅）", "path": "{UserProfile}\\.gitconfig", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "默认 XDG 全局配置（需审阅）", "path": "{UserProfile}\\.config\\git\\config", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "全机配置（可能含企业策略）", "path": "{ProgramData}\\Git\\config", "kind": "File", "category": "机器配置", "suggested": false }
+  ]
+}

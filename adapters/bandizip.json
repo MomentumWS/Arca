@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "bandisoft.bandizip",
+  "displayName": "Bandizip",
+  "version": "0.2.0",
+  "namePattern": "^Bandizip(?: \\d+(?:\\.\\d+)*)?$",
+  "publisherPattern": "^Bandisoft(?:\\.com)?$",
+  "strategy": "计划：通过 Bandizip 官方导出和导入流程迁移经确认的设置",
+  "validation": "discovery-only",
+  "sources": ["https://kr.bandisoft.com/bandizip/help/kr.breadzip/", "https://www.bandisoft.com/bandizip/help/how-to-export-bandizip-settings/", "https://en.bandisoft.com/bandizip/help/how-to-use-password-manager/"],
+  "notes": [
+    "官方帮助列出了 HKCU\\Software\\Bandizip 下的设置项，并提供设置导出和导入功能；本工具当前只探查键路径。",
+    "Bandizip 密码管理器内容也可能随官方设置导出，因此此规则默认不勾选；完整备份前应明确筛选范围。",
+    "没有复制或推断授权信息，也未验证商店版、便携版或跨版本恢复。"
+  ],
+  "locations": [
+    { "label": "Bandizip 用户设置（64 位视图）", "path": "HKCU\\Software\\Bandizip", "kind": "Registry", "registryView": "Registry64", "category": "设置（可能含保存的密码）", "suggested": false },
+    { "label": "Bandizip 用户设置（32 位视图）", "path": "HKCU\\Software\\Bandizip", "kind": "Registry", "registryView": "Registry32", "category": "设置（可能含保存的密码）", "suggested": false }
+  ]
+}

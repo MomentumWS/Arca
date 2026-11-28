@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "voidtools.everything",
+  "displayName": "Everything",
+  "version": "0.2.0",
+  "namePattern": "^Everything(?: \\d+(?:\\.\\d+)*)?(?: \\((?:x64|x86|ARM64)\\))?$",
+  "publisherPattern": "^voidtools$",
+  "strategy": "计划：重新安装 Everything，确认当前配置模式后恢复 INI 设置",
+  "validation": "discovery-only",
+  "sources": ["https://www.voidtools.com/en-us/support/everything/ini/"],
+  "notes": [
+    "官方说明中，Everything.ini 位于漫游应用数据目录，或在关闭 AppData 存储模式后位于程序目录；本版同时列出这两个候选位置。",
+    "自定义 -config 文件名和多个命名实例尚未解析；实际生效文件须在 Everything 中确认。",
+    "INI 可能含搜索设置、索引目录和服务器配置，默认不勾选；索引数据库无需随设置复制，目标电脑应重新建立索引。恢复前应退出 Everything。"
+  ],
+  "locations": [
+    { "label": "Everything 用户 INI（模式待确认）", "path": "{RoamingAppData}\\Everything\\Everything.ini", "kind": "File", "category": "配置", "suggested": false },
+    { "label": "Everything 程序目录 INI（模式待确认）", "path": "{InstallDir}\\Everything.ini", "kind": "File", "category": "候选配置", "suggested": false }
+  ]
+}

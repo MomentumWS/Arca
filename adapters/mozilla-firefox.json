@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "mozilla.firefox",
+  "displayName": "Mozilla Firefox",
+  "version": "0.2.0",
+  "namePattern": "^Mozilla Firefox(?: ESR)?(?: [0-9]+(?:\\.[0-9]+)*(?:esr)?)?(?: \\((?:x64|x86)(?: [A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)?\\))?$",
+  "publisherPattern": "^Mozilla(?: Corporation)?$",
+  "strategy": "计划：重新安装匹配版本 Firefox，再用官方配置文件流程恢复选定数据",
+  "validation": "discovery-only",
+  "sources": ["https://support.mozilla.org/en-US/kb/profiles-where-firefox-stores-user-data"],
+  "notes": [
+    "只检查传统安装的默认 Profiles 目录；配置文件管理器中的自定义路径、商店 MSIX 版本和其他发行渠道可能使用不同位置。",
+    "配置目录可同时包含密码、Cookie、会话和历史等个人数据，默认不选择整目录；prefs.js、书签备份也需逐项审阅。",
+    "本版不读取 profiles.ini 或配置内容，不能判断哪个配置文件当前生效；后续恢复应关闭 Firefox，并遵循官方配置文件恢复流程。"
+  ],
+  "locations": [
+    { "label": "默认配置文件目录（范围需确认）", "path": "{RoamingAppData}\\Mozilla\\Firefox\\Profiles", "kind": "Directory", "category": "配置与个人数据", "suggested": false },
+    { "label": "配置文件中的用户偏好", "path": "{RoamingAppData}\\Mozilla\\Firefox\\Profiles", "childNamePattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+$", "childRelativePath": "prefs.js", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "配置文件中的书签备份", "path": "{RoamingAppData}\\Mozilla\\Firefox\\Profiles", "childNamePattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_.-]+$", "childRelativePath": "bookmarkbackups", "kind": "Directory", "category": "书签备份", "suggested": false }
+  ]
+}

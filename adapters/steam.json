@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "valve.steam",
+  "displayName": "Steam",
+  "version": "0.2.0",
+  "namePattern": "^Steam$",
+  "publisherPattern": "^Valve(?: Corporation)?$",
+  "validation": "discovery-only",
+  "strategy": "计划：使用 Steam 官方安装和移动游戏库流程，单独核对游戏存档与用户数据",
+  "sources": ["https://help.steampowered.com/en/faqs/view/4BD4-4528-6B2E-8327"],
+  "notes": [
+    "官方移动安装说明涉及 steamapps 与 userdata；它们可能很大，且包含多个账号或多个游戏，默认不选择。",
+    "额外磁盘的游戏库和各游戏自定义存档仍需另外核对，当前未解析库清单或扫描整个 Documents\\My Games。",
+    "登录状态、Steam Cloud 完整性、游戏授权和游戏依赖不由目录发现规则保证；恢复应先关闭客户端并采用官方流程。"
+  ],
+  "locations": [
+    { "label": "当前安装下的游戏库（需按游戏筛选）", "path": "{InstallDir}\\steamapps", "kind": "Directory", "category": "大型游戏数据", "suggested": false },
+    { "label": "客户端用户数据（需按账号与游戏筛选）", "path": "{InstallDir}\\userdata", "kind": "Directory", "category": "用户与游戏数据", "suggested": false }
+  ]
+}

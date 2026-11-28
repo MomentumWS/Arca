@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "autodesk.autocad",
+  "displayName": "Autodesk AutoCAD",
+  "version": "0.2.0",
+  "namePattern": "^(?:Autodesk )?AutoCAD(?: 20[0-9]{2}(?:\\.[0-9]+){0,3})?$",
+  "publisherPattern": "^Autodesk(?:,? Inc\\.)?$",
+  "strategy": "计划：官方重装匹配版本与语言，优先使用 AutoCAD 自定义设置迁移流程",
+  "validation": "discovery-only",
+  "sources": ["https://help.autodesk.com/cloudhelp/2024/ENU/AutoCAD-Customization/files/GUID-A2E64790-517F-4FBC-8C8A-FD078C4F25AF.htm"],
+  "notes": [
+    "按 AutoCAD 年份目录发现用户配置；下级发行号、语言及自定义路径需另行确认，当前未逐项筛除缓存与自动生成文件。",
+    "注册表项覆盖保留的 AutoCAD 用户配置版本；仅检测键是否存在，不读取值，默认不勾选。",
+    "图纸、外部参照、字体、插件、绘图设备设置和软件授权需要单独核查；不包含 AutoCAD LT 与行业工具集。"
+  ],
+  "locations": [
+    { "label": "按年份的漫游用户配置", "path": "{RoamingAppData}\\Autodesk", "childNamePattern": "^AutoCAD 20[0-9]{2}$", "kind": "Directory", "category": "版本配置", "suggested": false },
+    { "label": "按年份的本地用户配置（需排除缓存）", "path": "{LocalAppData}\\Autodesk", "childNamePattern": "^AutoCAD 20[0-9]{2}$", "kind": "Directory", "category": "版本配置与缓存候选", "suggested": false },
+    { "label": "AutoCAD 用户配置注册表（64 位视图）", "path": "HKCU\\Software\\Autodesk\\AutoCAD", "kind": "Registry", "registryView": "Registry64", "category": "多版本用户配置", "suggested": false },
+    { "label": "AutoCAD 用户配置注册表（32 位视图）", "path": "HKCU\\Software\\Autodesk\\AutoCAD", "kind": "Registry", "registryView": "Registry32", "category": "多版本用户配置", "suggested": false }
+  ]
+}

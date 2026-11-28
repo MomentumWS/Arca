@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "adobe.lightroom-classic",
+  "displayName": "Adobe Lightroom Classic",
+  "version": "0.2.0",
+  "namePattern": "^Adobe Lightroom Classic(?: CC)?(?: 20[0-9]{2})?$",
+  "publisherPattern": "^Adobe(?: (?:Inc\\.|Systems Incorporated))?$",
+  "strategy": "计划：安装兼容版本，分别备份目录库与照片，再恢复确认后的预设和偏好",
+  "validation": "discovery-only",
+  "sources": ["https://helpx.adobe.com/lightroom-classic/desktop/kb/preference-file-and-other-file-locations.html"],
+  "notes": [
+    "此规则只发现默认用户偏好、模板与预设位置，不包含 Lightroom 云端版。",
+    "目录库位置可以自定义，原始照片通常不在配置目录中；目录库、照片和预览须单独确认，不能把配置目录视为完整照片备份。",
+    "随目录库存储的 Lightroom Settings 不在固定 AppData 位置，需按实际目录库补充；CameraRaw 预设也可能由其他 Adobe 软件共享。"
+  ],
+  "locations": [
+    { "label": "Lightroom 用户偏好、模板与预设（需筛选）", "path": "{RoamingAppData}\\Adobe\\Lightroom", "kind": "Directory", "category": "配置与预设", "suggested": false },
+    { "label": "CameraRaw XMP 预设（共享目录）", "path": "{RoamingAppData}\\Adobe\\CameraRaw\\Settings", "kind": "Directory", "category": "共享预设", "suggested": false }
+  ]
+}

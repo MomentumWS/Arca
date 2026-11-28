@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "microsoft.vscode",
+  "displayName": "Visual Studio Code",
+  "version": "0.1.0",
+  "namePattern": "^(?:Microsoft )?Visual Studio Code(?: \\(User\\)| \\(System\\))?$",
+  "publisherPattern": "^Microsoft(?: Corporation)?$",
+  "strategy": "计划：安装兼容版本，再恢复选定设置；仍需验证",
+  "validation": "discovery-only",
+  "sources": ["https://code.visualstudio.com/docs/configure/settings", "https://code.visualstudio.com/docs/configure/command-line"],
+  "notes": [
+    "规则仅检查标准安装的默认用户设置；Insiders、便携版、自定义 --user-data-dir 需要另外适配。",
+    "未包含密码、登录令牌、扩展状态数据库、工作区和工程；发现配置位置不等于完成迁移。",
+    "扩展与多配置文件的恢复、绝对路径转换将在后续版本实现。"
+  ],
+  "locations": [
+    { "label": "用户设置", "path": "{RoamingAppData}\\Code\\User\\settings.json", "kind": "File", "category": "配置", "suggested": true },
+    { "label": "用户快捷键", "path": "{RoamingAppData}\\Code\\User\\keybindings.json", "kind": "File", "category": "配置", "suggested": true },
+    { "label": "代码片段", "path": "{RoamingAppData}\\Code\\User\\snippets", "kind": "Directory", "category": "配置", "suggested": true },
+    { "label": "多配置文件目录（需进一步筛选）", "path": "{RoamingAppData}\\Code\\User\\profiles", "kind": "Directory", "category": "候选配置", "suggested": false }
+  ]
+}
