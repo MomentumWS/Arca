@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "notepadplusplus",
+  "displayName": "Notepad++",
+  "version": "0.1.0",
+  "namePattern": "^Notepad\\+\\+(?: \\((?:64-bit x64|32-bit x86|64-bit|32-bit|x64|x86)\\))?(?: v?\\d+(?:\\.\\d+)*)?$",
+  "publisherPattern": "",
+  "strategy": "计划：确认配置模式，安装匹配版本后恢复设置",
+  "validation": "discovery-only",
+  "sources": ["https://npp-user-manual.org/docs/config-files/"],
+  "notes": [
+    "标准模式、便携模式、云设置和 -settingsDir 参数的配置位置不同；本版未判断当前生效位置，因此默认不勾选。",
+    "Notepad++ 在退出时写回配置；后续正式备份与恢复应先关闭程序。",
+    "完整目录可能包含会话和未保存文档备份；请检查范围。插件、外部文档与路径转换仍需适配。"
+  ],
+  "locations": [
+    { "label": "标准用户配置目录（模式待确认）", "path": "{RoamingAppData}\\Notepad++", "kind": "Directory", "category": "配置与会话", "suggested": false },
+    { "label": "程序目录配置（可能为备用配置）", "path": "{InstallDir}\\config.xml", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "程序目录快捷键配置", "path": "{InstallDir}\\shortcuts.xml", "kind": "File", "category": "候选配置", "suggested": false }
+  ]
+}

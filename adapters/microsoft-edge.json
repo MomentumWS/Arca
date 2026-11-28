@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "microsoft.edge",
+  "displayName": "Microsoft Edge",
+  "version": "0.2.0",
+  "namePattern": "^Microsoft Edge(?: [0-9]+(?:\\.[0-9]+)*)?$",
+  "publisherPattern": "^Microsoft(?: Corporation)?$",
+  "strategy": "计划：重新安装 Edge，优先使用收藏夹导出或同步；文件恢复仍需验证",
+  "validation": "discovery-only",
+  "sources": [
+    "https://learn.microsoft.com/en-us/deployedge/edge-learnmore-create-user-directory-vars",
+    "https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/common/chrome_constants.h",
+    "https://chromiumcodereview.appspot.com/10917003/diff/1/chrome/common/chrome_constants.cc"
+  ],
+  "notes": [
+    "默认配置根目录依据 Microsoft Edge 官方文档；Bookmarks 与 Preferences 文件名沿用 Chromium 布局作为位置候选，仍需对具体 Edge 版本验证。",
+    "只列出稳定版默认位置下的 Default 和 Profile 数字目录；企业策略、自定义 UserDataDir、Beta、Dev、Canary 需要单独处理。",
+    "默认不选择原始偏好文件，不列出密码、Cookie、登录数据或整个 User Data 目录。收藏夹应优先使用浏览器导出或同步；文件复制不保证完整恢复。"
+  ],
+  "locations": [
+    { "label": "用户收藏夹（传统文件候选）", "path": "{LocalAppData}\\Microsoft\\Edge\\User Data", "childNamePattern": "^(?:Default|Profile [0-9]+)$", "childRelativePath": "Bookmarks", "kind": "File", "category": "收藏夹", "suggested": false },
+    { "label": "用户偏好（需审阅）", "path": "{LocalAppData}\\Microsoft\\Edge\\User Data", "childNamePattern": "^(?:Default|Profile [0-9]+)$", "childRelativePath": "Preferences", "kind": "File", "category": "候选配置", "suggested": false }
+  ]
+}

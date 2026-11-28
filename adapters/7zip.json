@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "igor-pavlov.7zip",
+  "displayName": "7-Zip",
+  "version": "0.2.0",
+  "namePattern": "^7-Zip(?: \\d+(?:\\.\\d+)*)?(?: \\((?:x64|x86|arm64)\\))?$",
+  "publisherPattern": "^Igor Pavlov$",
+  "strategy": "计划：重新安装匹配架构的 7-Zip，再按需恢复用户设置",
+  "validation": "discovery-only",
+  "sources": ["https://raw.githubusercontent.com/ip7z/7zip/main/CPP/7zip/UI/FileManager/RegistryUtils.cpp"],
+  "notes": [
+    "官方源码将文件管理器及用户设置保存到 HKCU\\Software\\7-Zip；这里只检查键是否存在，不读取注册表值。",
+    "设置可能包含文件夹历史、外部编辑器及旧电脑路径，默认不纳入计划；Shell 集成和文件关联应由目标电脑安装程序处理。",
+    "显示 32 位和 64 位逻辑视图；在共享注册表位置，它们可能指向相同设置。"
+  ],
+  "locations": [
+    { "label": "7-Zip 用户设置（64 位视图）", "path": "HKCU\\Software\\7-Zip", "kind": "Registry", "registryView": "Registry64", "category": "配置与历史记录", "suggested": false },
+    { "label": "7-Zip 用户设置（32 位视图）", "path": "HKCU\\Software\\7-Zip", "kind": "Registry", "registryView": "Registry32", "category": "配置与历史记录", "suggested": false }
+  ]
+}

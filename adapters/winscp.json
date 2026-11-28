@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "martin-prikryl.winscp",
+  "displayName": "WinSCP",
+  "version": "0.2.0",
+  "namePattern": "^WinSCP(?: \\d+(?:\\.\\d+)*)?$",
+  "publisherPattern": "^Martin Prikryl$",
+  "strategy": "计划：使用 WinSCP 官方配置导出与导入，按需恢复选定站点和设置",
+  "validation": "discovery-only",
+  "sources": ["https://winscp.net/eng/docs/config"],
+  "notes": [
+    "安装版通常使用注册表，便携版通常使用 INI；程序目录和漫游用户目录下的 WinSCP.ini 都可能生效。",
+    "完整配置可能含保存的站点和登录相关信息，所有位置默认不勾选；实际迁移优先使用 WinSCP 的导出和导入功能。",
+    "自定义 /ini 路径未解析；本工具仅记录位置，不读取注册表值、站点内容、密码或私钥文件。"
+  ],
+  "locations": [
+    { "label": "WinSCP 用户配置（64 位视图）", "path": "HKCU\\Software\\Martin Prikryl\\WinSCP 2", "kind": "Registry", "registryView": "Registry64", "category": "设置与站点（需确认）", "suggested": false },
+    { "label": "WinSCP 用户配置（32 位视图）", "path": "HKCU\\Software\\Martin Prikryl\\WinSCP 2", "kind": "Registry", "registryView": "Registry32", "category": "设置与站点（需确认）", "suggested": false },
+    { "label": "WinSCP 程序目录 INI", "path": "{InstallDir}\\WinSCP.ini", "kind": "File", "category": "设置与站点（需确认）", "suggested": false },
+    { "label": "WinSCP 用户 INI", "path": "{RoamingAppData}\\WinSCP.ini", "kind": "File", "category": "设置与站点（需确认）", "suggested": false }
+  ]
+}

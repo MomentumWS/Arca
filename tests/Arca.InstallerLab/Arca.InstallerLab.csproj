@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>WinExe</OutputType><UseWPF>true</UseWPF><AssemblyName>Arca.InstallerLab</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="../../src/AppPort.Core/ShellLinkStore.cs" Link="ShellLinkStore.cs" /></ItemGroup>
+</Project>

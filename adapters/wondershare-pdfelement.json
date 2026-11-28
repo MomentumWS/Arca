@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "wondershare.pdfelement-9",
+  "displayName": "Wondershare PDFelement 9",
+  "version": "0.1.0",
+  "namePattern": "^(?:Wondershare\\s+)?PDFelement(?:\\s+(?:Pro|Professional))?(?:\\s*\\(\\s*Version\\s+9(?:\\.[0-9]+)*\\s*\\)|\\s+9(?:\\.[0-9]+)*(?:\\s+(?:Pro|Professional))?)$",
+  "publisherPattern": "^(?:Wondershare(?:\\s+.*)?|万兴科技.*)$",
+  "strategy": "安装原有 PDFelement 9 匹配版本，映射程序目录与用户配置后恢复；打印组件及授权按官方安装和登录重新建立",
+  "validation": "discovery-only",
+  "sources": [
+    "https://support.wondershare.com/how-tos/pdfelement/get-pdfelement-log-files-windows.html",
+    "https://support.wondershare.com/how-tos/pdfelement/how-to-activate-pdflement.html",
+    "https://support.wondershare.jp/how-tos/pdfelement/pc-change1.html"
+  ],
+  "notes": [
+    "核对日期 2026-10-22。官方支持文档明确 PDFelement 9 使用 AppData\\Roaming\\Wondershare\\PDFelement9；规则仅匹配名称明确标为第 9 版的产品，避免与本机同时存在的其他版本状态混合。",
+    "本机 PDFelement 9.0.5 的只读目录元数据包含 Roaming\\Wondershare\\PDFelement9 下的 Config、Temp、Log、DataCollection，以及 ProgramData\\Wondershare\\PDFelement9 下的 Message、PDFCreator；只确认位置与子目录名称，未读取用户配置正文或注册表值。",
+    "整体保留第 9 版专属用户目录，包含配置及可能存在的自动保存或临时恢复材料，也可能包含日志与缓存；这些内容能否由目标版本识别仍需应用内核对。",
+    "机器级 PDFelement9 产品注册表分支在本机 32/64 位视图均存在，仅作为产品专用状态保全，不采集整个 Wondershare 发布商注册表分支；直接写入需逐项启用并具备相应权限。",
+    "普通 PDF 文档、自定义模板、签名证书及外部资源可能放在任意位置，必须在备份前手动补充；当前未解析最近文件列表或文档内容，不能保证已找到全部资料。",
+    "目标电脑需通过官方安装部署匹配的 PDFelement 9；复制程序与注册表分支不能代替 PDFCreator/打印机、Shell/Office 集成或其他依赖的安装。安装后关闭软件，再恢复选定配置和数据。",
+    "PDFelement 9 使用 Wondershare ID 登录激活，官方换机说明要求安装已购买版本并重新登录；不承诺保留登录、设备绑定授权或绕过官方激活。",
+    "仅有程序目录的历史备份不包含这些新增位置；如源电脑仍可用，应使用新版规则重新扫描并创建新包。新规则不能补回旧包中从未保存的配置与数据。"
+  ],
+  "locations": [
+    {
+      "label": "PDFelement 9 用户配置与恢复材料",
+      "path": "{RoamingAppData}\\Wondershare\\PDFelement9",
+      "kind": "Directory",
+      "category": "应用状态与恢复材料",
+      "suggested": true
+    },
+    {
+      "label": "PDFelement 9 共享资源与打印组件数据",
+      "path": "{ProgramData}\\Wondershare\\PDFelement9",
+      "kind": "Directory",
+      "category": "软件专属共享数据",
+      "suggested": true
+    },
+    {
+      "label": "PDFelement 9 产品注册表分支（64 位视图）",
+      "path": "HKLM\\SOFTWARE\\Wondershare\\PDFelement9",
+      "kind": "Registry",
+      "registryView": "Registry64",
+      "category": "机器级产品状态",
+      "suggested": false
+    },
+    {
+      "label": "PDFelement 9 产品注册表分支（32 位视图）",
+      "path": "HKLM\\SOFTWARE\\Wondershare\\PDFelement9",
+      "kind": "Registry",
+      "registryView": "Registry32",
+      "category": "机器级产品状态",
+      "suggested": false
+    }
+  ]
+}

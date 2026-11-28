@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AppPort.Core/AppPort.Core.csproj" />
+    <Project Path="src/AppPort.Desktop/AppPort.Desktop.csproj" />
+    <Project Path="src/AppPort.Cli/AppPort.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AppPort.Checks/AppPort.Checks.csproj" />
+    <Project Path="tests/AppPort.Desktop.Checks/AppPort.Desktop.Checks.csproj" />
+    <Project Path="tests/Arca.Transfer.Checks/Arca.Transfer.Checks.csproj" />
+    <Project Path="tests/Arca.EnvironmentLab/Arca.EnvironmentLab.csproj" />
+    <Project Path="tests/Arca.InstallerLab/Arca.InstallerLab.csproj" />
+  </Folder>
+</Solution>

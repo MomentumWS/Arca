@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "google.chrome",
+  "displayName": "Google Chrome",
+  "version": "0.2.0",
+  "namePattern": "^Google Chrome(?: [0-9]+(?:\\.[0-9]+)*)?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^Google(?: LLC| Inc\\.)?$",
+  "strategy": "计划：重新安装 Chrome，优先使用书签导出或同步；文件恢复仍需验证",
+  "validation": "discovery-only",
+  "sources": [
+    "https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md",
+    "https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/common/chrome_constants.h",
+    "https://chromiumcodereview.appspot.com/10917003/diff/1/chrome/common/chrome_constants.cc",
+    "https://chromium.googlesource.com/chromium/src/+/HEAD/components/bookmarks/browser/bookmark_storage.cc"
+  ],
+  "notes": [
+    "只探测稳定版默认 User Data 中的 Default 和 Profile 数字目录；通过策略或 --user-data-dir 修改的位置需要另行指定，Beta、Dev、Canary 不匹配本规则。",
+    "Bookmarks 是传统书签文件位置；新版本可能使用加密或账户级存储，因此发现该文件不表示书签完整。应优先从浏览器导出或使用其同步功能。",
+    "Preferences 可能含个人资料和路径，默认不选择。未列出密码、Cookie、登录数据或整个 User Data 目录；恢复不能保证登录状态。"
+  ],
+  "locations": [
+    { "label": "用户书签（传统文件）", "path": "{LocalAppData}\\Google\\Chrome\\User Data", "childNamePattern": "^(?:Default|Profile [0-9]+)$", "childRelativePath": "Bookmarks", "kind": "File", "category": "书签", "suggested": true },
+    { "label": "用户偏好（需审阅）", "path": "{LocalAppData}\\Google\\Chrome\\User Data", "childNamePattern": "^(?:Default|Profile [0-9]+)$", "childRelativePath": "Preferences", "kind": "File", "category": "候选配置", "suggested": false }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "microsoft.visual-studio-2026",
+  "displayName": "Visual Studio 2026",
+  "version": "0.2.0",
+  "namePattern": "^(?:Microsoft )?Visual Studio (?:Community|Professional|Enterprise) 2026$",
+  "publisherPattern": "^Microsoft(?: Corporation)?$",
+  "strategy": "计划：通过官方安装器重装工作负载，再使用导入设置向导恢复选定设置",
+  "validation": "discovery-only",
+  "sources": [
+    "https://learn.microsoft.com/en-us/visualstudio/ide/personalizing-the-visual-studio-ide?view=visualstudio",
+    "https://learn.microsoft.com/en-us/visualstudio/ide/visual-studio-settings?view=visualstudio",
+    "https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-notes"
+  ],
+  "notes": [
+    "只探测 Visual Studio 18.0 实例目录下的 Settings 子目录；不同实例可能有不同设置，不能仅按已安装记录判断当前生效实例。",
+    "官方推荐通过工具菜单的导入和导出设置向导使用 .vssettings 文件。2026 还有新的统一 JSON 设置体验，本规则未猜测其物理文件位置。",
+    "需要官方安装器重装编译工具、SDK、工作负载和扩展。此规则不复制整个 IDE、授权状态、账号、私有注册表 hive 或工程。"
+  ],
+  "locations": [
+    { "label": "实例设置备份目录（需通过官方向导恢复）", "path": "{LocalAppData}\\Microsoft\\VisualStudio", "childNamePattern": "^18\\.0(?:_[A-Za-z0-9]+)?$", "childRelativePath": "Settings", "kind": "Directory", "category": "IDE 设置备份", "suggested": false }
+  ]
+}

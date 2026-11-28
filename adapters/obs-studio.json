@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "obs.studio",
+  "displayName": "OBS Studio",
+  "version": "0.2.0",
+  "namePattern": "^OBS Studio(?: [0-9]+(?:\\.[0-9]+){1,3})?$",
+  "publisherPattern": "^(?:OBS Project|OBS Studio|OBS)$",
+  "strategy": "计划：安装匹配版本与插件，再恢复确认后的场景和配置",
+  "validation": "discovery-only",
+  "sources": [
+    "https://github.com/obsproject/obs-studio/blob/master/frontend/OBSApp.cpp",
+    "https://github.com/obsproject/obs-studio/blob/master/libobs/util/platform-windows.c"
+  ],
+  "notes": [
+    "仅发现标准 Windows 用户配置位置；便携模式与自定义配置位置需要另外确认。",
+    "配置文件和推流配置可能包含直播密钥、账号信息或服务器地址，因此默认不勾选。",
+    "场景引用的素材、字体、浏览器源与插件不一定在配置目录内；复制场景配置不能保证素材和插件完整。"
+  ],
+  "locations": [
+    { "label": "场景集合（含素材路径，需确认）", "path": "{RoamingAppData}\\obs-studio\\basic\\scenes", "kind": "Directory", "category": "场景集合", "suggested": false },
+    { "label": "推流与录制配置（可能含密钥）", "path": "{RoamingAppData}\\obs-studio\\basic\\profiles", "kind": "Directory", "category": "配置与敏感信息", "suggested": false },
+    { "label": "全局设置", "path": "{RoamingAppData}\\obs-studio\\global.ini", "kind": "File", "category": "配置", "suggested": false },
+    { "label": "用户设置（依版本而异）", "path": "{RoamingAppData}\\obs-studio\\user.ini", "kind": "File", "category": "配置", "suggested": false }
+  ]
+}

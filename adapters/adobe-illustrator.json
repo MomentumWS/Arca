@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "adobe.illustrator",
+  "displayName": "Adobe Illustrator",
+  "version": "0.2.0",
+  "namePattern": "^Adobe Illustrator(?: (?:CC(?: 20[0-9]{2})?|CS[0-9]+|20[0-9]{2}))?$",
+  "publisherPattern": "^Adobe(?: (?:Inc\\.|Systems Incorporated))?$",
+  "strategy": "计划：安装匹配版本与语言，再恢复确认后的偏好和工作区",
+  "validation": "discovery-only",
+  "sources": ["https://helpx.adobe.com/illustrator/kb/troubleshoot-preference-issues.html"],
+  "notes": [
+    "版本配置目录可能同时含多种语言、工作区及文档恢复数据；默认不勾选，需按版本和语言筛选。",
+    "工程文件、链接素材、字体、第三方插件和软件授权不由该位置规则覆盖。"
+  ],
+  "locations": [
+    { "label": "按版本的用户偏好目录", "path": "{RoamingAppData}\\Adobe", "childNamePattern": "^Adobe Illustrator [0-9]+(?:\\.[0-9]+)? Settings$", "kind": "Directory", "category": "版本配置与恢复数据", "suggested": false }
+  ]
+}

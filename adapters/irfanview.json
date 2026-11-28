@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "irfan-skiljan.irfanview",
+  "displayName": "IrfanView",
+  "version": "0.2.0",
+  "namePattern": "^IrfanView(?: \\d+(?:\\.\\d+)*)?(?: \\((?:64-bit|32-bit|ARM64)\\))?$",
+  "publisherPattern": "^Irfan Skiljan$",
+  "strategy": "计划：确认 IrfanView 实际 INI 位置，安装匹配版本后恢复设置",
+  "validation": "discovery-only",
+  "sources": ["https://www.irfanview.com/faq.htm"],
+  "notes": [
+    "官方 FAQ 说明设置保存到 INI；32 位文件名为 i_view32.ini，64 位为 i_view64.ini。应在 Properties 的 Start/Exit 中确认实际位置。",
+    "程序目录与 AppData\\IrfanView 是官方文档中出现的位置；INI_Folder 和安装参数可重定向到其他路径，本版不解析重定向。",
+    "默认不勾选这些候选文件；跨 32/64 位时可能需要重命名 INI。图像、插件、语言资源和文件关联需另外处理。"
+  ],
+  "locations": [
+    { "label": "IrfanView 用户 64 位 INI", "path": "{RoamingAppData}\\IrfanView\\i_view64.ini", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "IrfanView 用户 32 位 INI", "path": "{RoamingAppData}\\IrfanView\\i_view32.ini", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "IrfanView 程序目录 64 位 INI", "path": "{InstallDir}\\i_view64.ini", "kind": "File", "category": "候选配置", "suggested": false },
+    { "label": "IrfanView 程序目录 32 位 INI", "path": "{InstallDir}\\i_view32.ini", "kind": "File", "category": "候选配置", "suggested": false }
+  ]
+}
