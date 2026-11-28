@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Arca.Cli</AssemblyName>
+    <Product>栖迁 Arca</Product>
+    <Description>Arca 备份、校验与恢复命令行</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppPort.Core/AppPort.Core.csproj" />
+  </ItemGroup>
+</Project>

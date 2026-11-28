@@ -1,0 +1,356 @@
+<Window x:Class="AppPort.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AppPort.Desktop"
+        Style="{StaticResource {x:Type Window}}"
+        Title="栖迁 Arca · 软件迁移与数据保全" Width="1320" Height="900"
+        MinWidth="1040" MinHeight="720" Background="#F4F7FD"
+        WindowStartupLocation="CenterScreen" Closing="Window_Closing">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="78" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="MainRoot" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="78"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Background="White" BorderBrush="#E3EAF6" BorderThickness="0,0,0,1">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
+                    <Image Source="Assets/Arca.png" Width="42" Height="42" Margin="0,0,12,0"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="栖迁" FontSize="22" FontWeight="SemiBold" Foreground="#223865"/>
+                            <TextBlock Text="Arca" FontFamily="Segoe UI" FontSize="21" Foreground="#566E9E" Margin="9,1,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="软件迁移与数据保全" FontSize="12" Foreground="#64748B" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0,0,16,9">
+                    <Border Background="#EAF2FF" CornerRadius="5" Padding="10,5" Margin="0,0,9,0"
+                            Visibility="{Binding IsDemo, Converter={StaticResource BoolVisibility}}">
+                        <TextBlock Text="示例数据 · 不代表本机" Foreground="#4164A5" FontSize="12"/>
+                    </Border>
+                    <Button Content="{Binding CatalogSummary}" Click="Rules_Click" Padding="12,6" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Background="#F5F8FE" Foreground="#50668F" BorderBrush="#DEE7F5"
+                            ToolTip="查看已收录软件、配置位置和官方来源；规则命中仍需迁移验证"/>
+                    <Button Content="从备份恢复  ↗" Click="Restore_Click" Margin="10,0,0,0" Padding="15,6" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Background="#EEF2FF" Foreground="#4358BD" BorderBrush="#EEF2FF" IsEnabled="{Binding CanInteract}"/>
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Orientation="Horizontal">
+                    <Button Style="{StaticResource CaptionButton}" Click="Minimize_Click" WindowChrome.IsHitTestVisibleInChrome="True"
+                            AutomationProperties.Name="最小化窗口" ToolTip="最小化">
+                        <Path Data="M 0,5 L 10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
+                    </Button>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Click="Maximize_Click" WindowChrome.IsHitTestVisibleInChrome="True"
+                            AutomationProperties.Name="最大化或还原窗口" ToolTip="最大化或还原">
+                        <Path x:Name="MaximizeGlyph" Data="M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z" Width="10" Height="10"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
+                    </Button>
+                    <Button Style="{StaticResource CloseCaptionButton}" Click="Close_Click" WindowChrome.IsHitTestVisibleInChrome="True"
+                            AutomationProperties.Name="关闭窗口" ToolTip="关闭">
+                        <Path Data="M 0,0 L 10,10 M 0,10 L 10,0" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="#EDF3FF" CornerRadius="8" Margin="24,12,24,0" Padding="13,9">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="#DDE8FF" CornerRadius="9" Width="18" Height="18"><TextBlock Text="1" FontFamily="Segoe UI" FontSize="11" Foreground="#426AC6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                    <TextBlock Text="发现软件" Foreground="#426AC6" FontWeight="SemiBold" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    <Path Data="M0,3 H21 M17,0 L21,3 L17,6" Stroke="#A8BCE8" StrokeThickness="1.1" Width="22" Height="7" Margin="12,0" VerticalAlignment="Center"/>
+                    <Border Background="#DDE8FF" CornerRadius="9" Width="18" Height="18"><TextBlock Text="2" FontFamily="Segoe UI" FontSize="11" Foreground="#426AC6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                    <TextBlock Text="备份校验" Foreground="#426AC6" FontWeight="SemiBold" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    <Path Data="M0,3 H21 M17,0 L21,3 L17,6" Stroke="#A8BCE8" StrokeThickness="1.1" Width="22" Height="7" Margin="12,0" VerticalAlignment="Center"/>
+                    <Border Background="#DDE8FF" CornerRadius="9" Width="18" Height="18"><TextBlock Text="3" FontFamily="Segoe UI" FontSize="11" Foreground="#426AC6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                    <TextBlock Text="确认恢复" Foreground="#426AC6" FontWeight="SemiBold" FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="保存为单个 .arca 文件，在目标电脑核对位置后恢复。"
+                           Foreground="#657A9F" FontSize="12" Margin="24,0,0,0" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="24,12,24,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button Content="扫描本机软件" Style="{StaticResource PrimaryButton}" Click="Scan_Click"
+                    IsEnabled="{Binding CanInteract}" Padding="20,10"/>
+            <Button Grid.Column="1" Content="取消" Click="Cancel_Click" IsEnabled="{Binding IsBusy}" Margin="8,0,0,0" Padding="13,10"/>
+            <Button Grid.Column="2" Content="+ 添加软件目录" Click="AddFolder_Click"
+                    IsEnabled="{Binding CanInteract}" Margin="8,0,18,0"/>
+            <Border Grid.Column="3" Background="White" CornerRadius="7" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Grid>
+                    <TextBlock Text="搜索" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                    <TextBox Margin="49,0,12,0" VerticalContentAlignment="Center" BorderThickness="0" Background="Transparent"
+                             ToolTip="按软件名称、发布者或版本搜索；搜索不改变已勾选内容"
+                             AutomationProperties.Name="搜索软件"
+                             IsEnabled="{Binding CanInteract}"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+            </Border>
+            <StackPanel Grid.Column="4" Margin="22,0,0,0" VerticalAlignment="Center" MinWidth="142">
+                <TextBlock Text="{Binding InventorySummary}" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                <TextBlock Text="{Binding CoverageSummary}" Style="{StaticResource Caption}" FontSize="11" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="3" Margin="24,0,24,17">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320" MinWidth="285"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*" MinWidth="500"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border Padding="17,14" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <TextBlock Text="软件清单" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding VisibleSummary}" HorizontalAlignment="Right" Style="{StaticResource Caption}"/>
+                            <ComboBox x:Name="SupportFilterBox" Grid.Row="1" Margin="0,10,0,0"
+                                      SelectedIndex="{Binding SupportFilter}" IsEnabled="{Binding CanInteract}"
+                                      AutomationProperties.Name="按规则覆盖筛选" ToolTip="筛选不会取消已有勾选">
+                                <ComboBoxItem Content="全部软件记录"/>
+                                <ComboBoxItem Content="有专用位置规则"/>
+                                <ComboBoxItem Content="待补充专用规则"/>
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+                    <Grid Grid.Row="1">
+                        <ListBox x:Name="AppList" ItemsSource="{Binding AppsView}" SelectedItem="{Binding SelectedApp}"
+                                 IsEnabled="{Binding CanInteract}" BorderThickness="0" Background="Transparent" Padding="7"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0,2"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Row" CornerRadius="7" Background="Transparent"
+                                                        BorderBrush="Transparent" BorderThickness="1" Padding="11,12">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Row" Property="Background" Value="#F5F8FE"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Row" Property="Background" Value="#EEF3FF"/>
+                                                        <Setter TargetName="Row" Property="BorderBrush" Value="#CBD9FC"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                                        <Setter TargetName="Row" Property="BorderBrush" Value="#5578D7"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:AppItem}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="26"/>
+                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Top" Margin="0,3,0,0"
+                                                  AutomationProperties.Name="{Binding CheckLabel}"/>
+                                        <Border Grid.Column="1" Width="36" Height="36" VerticalAlignment="Top" CornerRadius="8" Background="#F2F6FC" Margin="0,1,8,0">
+                                            <Image Source="{Binding Icon}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Name}"/>
+                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Caption}" Margin="0,5,0,0"
+                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding AssociationSummary}" Foreground="#5E7192" FontSize="11" Margin="0,7,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Margin="26,40" VerticalAlignment="Center"
+                                    Visibility="{Binding ShowListEmpty, Converter={StaticResource BoolVisibility}}">
+                            <TextBlock Text="从发现开始" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding EmptyListMessage}" Style="{StaticResource Caption}" Margin="0,13,0,0" TextAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="2" Padding="16,12" Background="#F9FBFD" CornerRadius="0,0,10,10">
+                        <TextBlock Text="点击查看，勾选纳入备份。搜索和筛选会保留已有选择。"
+                                   Style="{StaticResource Caption}" FontSize="11"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12">
+                <Grid>
+                    <StackPanel Margin="42" VerticalAlignment="Center"
+                                Visibility="{Binding ShowDetailEmpty, Converter={StaticResource BoolVisibility}}">
+                        <Image Source="Assets/Arca.png" Width="64" Height="64" HorizontalAlignment="Left" Margin="0,0,0,22"/>
+                        <TextBlock Text="让工作环境，有处安放" FontSize="25" FontWeight="SemiBold"/>
+                        <TextBlock Text="扫描软件，确认资料，再创建自己的备份。" Foreground="{StaticResource Muted}" FontSize="14" Margin="0,14,0,0"/>
+                        <TextBlock Text="已有数据包？从右上角进入恢复。" Style="{StaticResource Caption}" Margin="0,25,0,0"/>
+                    </StackPanel>
+                    <Grid x:Name="DetailPane" DataContext="{Binding SelectedApp}"
+                          Visibility="{Binding DataContext.ShowDetail, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVisibility}}">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Border Padding="24,21,24,18" BorderBrush="#E3EAF5" BorderThickness="0,0,0,1">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border Width="50" Height="50" CornerRadius="11" Background="#F2F6FC" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Image Source="{Binding Icon}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontSize="22" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                        <TextBlock Text="{Binding DetailSubtitle}" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding DetailSubtitle}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBox Text="{Binding InstallLocation, Mode=OneWay}" Style="{StaticResource SelectableText}"
+                                         FontSize="11" Margin="0,13,0,0" MaxHeight="36" VerticalScrollBarVisibility="Auto" ToolTip="{Binding InstallLocation}"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Grid.Row="1" Margin="24,14,24,0">
+                            <Expander x:Name="MigrationNotes" Foreground="#617497" FontSize="12" IsExpanded="False" HorizontalContentAlignment="Stretch">
+                                <Expander.Header><TextBlock Text="迁移说明 · 保存内容后，仍需验证目标软件运行" FontSize="12" Foreground="#5C7094"/></Expander.Header>
+                                <Border Background="#F5F8FE" CornerRadius="7" Padding="12" Margin="0,9,0,0">
+                                    <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Strategy}" FontWeight="SemiBold" Foreground="#34496D" Margin="0,0,0,5"/>
+                                            <ItemsControl ItemsSource="{Binding Notes}">
+                                                <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" FontSize="12" Foreground="#64748B" Margin="0,3"/></DataTemplate></ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                            </Expander>
+                            <WrapPanel x:Name="DetailActions" Margin="0,14,0,5">
+                                <Button Content="全选已发现内容" Click="SelectContents_Click" Padding="12,7" Margin="0,0,8,7"
+                                        Background="#EEF3FF" BorderBrush="#D9E3FA" Foreground="#4260C3"
+                                        IsEnabled="{Binding DataContext.CanInteract, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                <Button Content="+ 数据文件夹" Click="AddDataFolder_Click" Padding="12,7" Margin="0,0,8,7" IsEnabled="{Binding DataContext.CanAddAssociation, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                <Button Content="+ 数据文件" Click="AddDataFile_Click" Padding="12,7" Margin="0,0,0,7" IsEnabled="{Binding DataContext.CanAddAssociation, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            </WrapPanel>
+                            <Grid Margin="0,5,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="数据位置" FontWeight="SemiBold" Foreground="#293D60"/>
+                                <TextBlock Grid.Column="1" Text="{Binding AssociationSummary}" HorizontalAlignment="Right" Style="{StaticResource Caption}" FontSize="11"/>
+                            </Grid>
+                        </StackPanel>
+                        <ScrollViewer x:Name="AssociationScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="10,0,5,10">
+                            <StackPanel Margin="5,0,8,4">
+                                <TextBlock Text="暂未发现关联位置。可补充软件使用的文件夹或文件。" Style="{StaticResource Caption}" Margin="10,8"
+                                           Visibility="{Binding HasNoAssociations, Converter={StaticResource BoolVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding Associations}" IsEnabled="{Binding DataContext.CanInteract, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type local:AssociationItem}">
+                                            <Border Padding="11,12" BorderBrush="#E5ECF7" BorderThickness="0,0,0,1" Margin="0,0,0,2">
+                                                <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="White"/><Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Background" Value="#F3F6FE"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Top" Margin="0,3,0,0" AutomationProperties.Name="{Binding CheckLabel}"/>
+                                                    <StackPanel Grid.Column="1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Margin="0,0,12,0" Foreground="#2B3C5C"/>
+                                                            <Border Grid.Column="1" Background="{Binding StatusBackground}" CornerRadius="4" Padding="8,2" VerticalAlignment="Top">
+                                                                <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusForeground}" FontSize="11"/>
+                                                            </Border>
+                                                        </Grid>
+                                                        <TextBox Text="{Binding Path, Mode=OneWay}" Style="{StaticResource SelectableText}" Margin="0,5,0,0" FontSize="11"
+                                                                 MaxHeight="36" VerticalScrollBarVisibility="Auto" ToolTip="{Binding Path}"/>
+                                                        <Expander Margin="0,6,0,0" FontSize="11" Foreground="#64748B" HorizontalContentAlignment="Stretch">
+                                                            <Expander.Header><TextBlock Text="{Binding TypeAndEvidence, StringFormat='{}{0}  ·  查看依据'}" FontSize="11" Foreground="#64748B"/></Expander.Header>
+                                                            <StackPanel Margin="18,9,0,2">
+                                                                <TextBox Text="{Binding Evidence, Mode=OneWay}" Style="{StaticResource SelectableText}" FontSize="11"/>
+                                                                <TextBlock Text="{Binding RuleSummary}" Style="{StaticResource Caption}" FontSize="11" Margin="0,6,0,0" Visibility="{Binding HasRule, Converter={StaticResource BoolVisibility}}"/>
+                                                                <TextBox Text="{Binding PortablePathLabel, Mode=OneWay}" Style="{StaticResource SelectableText}" FontSize="11" Margin="0,5,0,0" Visibility="{Binding HasPortablePath, Converter={StaticResource BoolVisibility}}"/>
+                                                            </StackPanel>
+                                                        </Expander>
+                                                        <TextBlock Text="{Binding SizeText}" Foreground="#455ED5" FontSize="11" Margin="0,5,0,0" Visibility="{Binding HasSize, Converter={StaticResource BoolVisibility}}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="未找到或无法访问的位置仍保留在清单中；请补充自定义资料后再确认备份范围。" Style="{StaticResource Caption}" FontSize="11" Margin="12,15,12,8"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="4" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="24,13">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Ellipse Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Grid.Column="1" Text="当前状态" Foreground="#64748B" FontSize="11" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" Foreground="{Binding StatusBrush}" FontSize="12" MaxHeight="36"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}"/>
+                    </Grid>
+                    <ProgressBar Height="3" Margin="0,8,0,5" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}"
+                                 IsIndeterminate="{Binding IsIndeterminate}" Foreground="#5276DE" Background="#E9EFF8"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"/>
+                    <Expander FontSize="11" Foreground="#64748B" Margin="0,6,0,0" HorizontalContentAlignment="Stretch"
+                              AutomationProperties.Name="展开扫描范围与提示">
+                        <Expander.Header>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="扫描范围" FontSize="11" Foreground="#64748B" Margin="0,0,9,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding ScopeText}" FontSize="11" Foreground="#64748B"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding ScopeText}"/>
+                            </Grid>
+                        </Expander.Header>
+                        <TextBox Text="{Binding ScopeText, Mode=OneWay}" Style="{StaticResource SelectableText}" FontSize="11"
+                                 Margin="17,6,0,2" MaxHeight="64" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="完整扫描范围与提示"/>
+                    </Expander>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="估算体积" Click="Estimate_Click" IsEnabled="{Binding CanEstimate}" Margin="0,0,8,0" Padding="12,10"
+                            ToolTip="{Binding EstimateHint}" ToolTipService.ShowOnDisabled="True"/>
+                    <Button Content="导出清单" Click="Export_Click" IsEnabled="{Binding CanExport}" Margin="0,0,8,0" Padding="12,10"
+                            ToolTip="导出 JSON 清单，不含备份数据，不能恢复"/>
+                    <Button Content="创建备份  →" Click="Backup_Click" IsEnabled="{Binding CanBackup}" Style="{StaticResource PrimaryButton}"
+                            ToolTip="把已选程序、配置与资料保存为真实数据包；示例模式不可备份" ToolTipService.ShowOnDisabled="True"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

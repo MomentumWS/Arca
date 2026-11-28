@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Arca</AssemblyName>
+    <Product>栖迁 Arca</Product>
+    <Title>栖迁 Arca · 软件迁移与数据保全</Title>
+    <Description>可校验的软件资料备份与恢复工具</Description>
+    <ApplicationIcon>Assets/Arca.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/Arca.png" />
+    <ProjectReference Include="../AppPort.Core/AppPort.Core.csproj" />
+  </ItemGroup>
+</Project>
