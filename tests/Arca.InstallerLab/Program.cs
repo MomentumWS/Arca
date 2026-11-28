@@ -1,0 +1,306 @@
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using AppPort.Core;
+
+namespace Arca.InstallerLab;
+
+internal static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        // This path never opens an MSI session, creates a user directory, or starts msiexec.
+        if (args.SequenceEqual(new[] { "--guard-check" }))
+        {
+            var gate = VmGuard.Read();
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "guard-check.json"), JsonSerializer.Serialize(new { Gate = gate, MsiActionsExecuted = 0, UserDirectoriesCreated = 0 }, new JsonSerializerOptions { WriteIndented = true }));
+            Environment.ExitCode = gate.Allowed ? 0 : 10;
+            return;
+        }
+        var app = new Application();
+        var log = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 16, 0, 16), FontSize = 13 };
+        var start = new Button { Content = "开始虚拟机安装验收", Height = 42, Padding = new Thickness(24, 0, 24, 0) };
+        var panel = new DockPanel { Margin = new Thickness(24) };
+        var title = new TextBlock { Text = "验证安装、升级、修复与卸载", FontSize = 24, FontWeight = FontWeights.SemiBold };
+        var top = new StackPanel(); top.Children.Add(title); top.Children.Add(new TextBlock { Text = "仅在 VMware 来宾执行。检测到已有 Arca 安装或入口时拒绝测试；日志保留在本次 GUID 目录。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+        DockPanel.SetDock(top, Dock.Top); panel.Children.Add(top); DockPanel.SetDock(start, Dock.Bottom); panel.Children.Add(start); panel.Children.Add(log);
+        var window = new Window { Title = "Arca · Windows Installer 虚拟机验收", Width = 940, Height = 690, MinWidth = 700, MinHeight = 460, Content = panel, Background = new SolidColorBrush(Color.FromRgb(246, 249, 255)) };
+        var busy = false;
+        window.Closing += (_, e) => { if (busy) { e.Cancel = true; log.AppendText("\r\n测试进行中，请等待当前 Windows Installer 操作完成。\r\n"); } };
+        start.Click += async (_, _) =>
+        {
+            start.IsEnabled = false; busy = true;
+            try
+            {
+                var result = await Task.Run(() => new Acceptance(line => window.Dispatcher.Invoke(() => { log.AppendText(line + "\r\n"); log.ScrollToEnd(); })).Run());
+                start.Content = result ? "验收通过 · 日志已保留" : "验收未通过 · 请查看实际失败阶段";
+            }
+            catch (Exception ex) { log.AppendText("拒绝执行 / 验收失败：" + ex + "\r\n"); start.Content = "未通过 · 请查看实际原因"; }
+            finally { busy = false; }
+        };
+        log.Text = "流程：验证 VMware 与现有安装 → 校验可信 MSI 和内嵌文件 → 安装 0.5.2（若已提供）→ 升级/安装 0.5.3 → 移走测试安装文件后修复 → 卸载 → 检查自建资料仍保留。\r\n本工具不启动 Arca 主程序，不操作个人备份，不自动设置共享。\r\n";
+        app.Run(window);
+    }
+}
+
+internal sealed record Gate(bool Allowed, string Manufacturer, string Product, bool FirmwareContainsVmware, string Reason);
+internal static class VmGuard
+{
+    internal static Gate Read()
+    {
+        try
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var bios = machine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
+            var manufacturer = Convert.ToString(bios?.GetValue("SystemManufacturer")) ?? "";
+            var product = Convert.ToString(bios?.GetValue("SystemProductName")) ?? "";
+            var firmware = Native.FirmwareContainsVmware();
+            var allowed = manufacturer.Contains("VMware", StringComparison.OrdinalIgnoreCase) && product.Contains("VMware", StringComparison.OrdinalIgnoreCase) && firmware;
+            return new(allowed, manufacturer, product, firmware, allowed ? "VMware BIOS 与原始 SMBIOS 均已确认。" : "拒绝：必须同时满足 VMware BIOS 厂商、产品与原始 SMBIOS 标识。");
+        }
+        catch (Exception ex) { return new(false, "", "", false, "拒绝：无法可靠确认 VMware 来宾：" + ex.Message); }
+    }
+}
+
+internal sealed class Acceptance(Action<string> display)
+{
+    internal const string UpgradeCode = "{CEB73FFE-649E-AEC1-EB4E-1F66D31C4132}";
+    private const string NewHash = "06D09F1B4F49E5FEE9535C743F67515F183742BCFD6AF51B82D95D443669F1E7";
+    private const string OldHash = "84A65A0E593C197B0F2CFA4C05771C97601FB154BBAA78ADFB995A3409EEC5A8";
+    private readonly List<string> lines = [];
+    private readonly List<string> attempted = [];
+    private readonly List<object> operations = [];
+    private string root = "", install = "", stage = "门禁", outcome = "Running";
+    private bool inFlight;
+    private readonly string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Arca", "栖迁 Arca.lnk");
+
+    internal bool Run()
+    {
+        var gate = VmGuard.Read();
+        Log(gate.Reason);
+        if (!gate.Allowed) throw new InvalidOperationException(gate.Reason); // Before all directory creation / MSI operations.
+        if (Native.Related(UpgradeCode).Count != 0) throw new InvalidOperationException("拒绝：已存在 Arca Windows Installer 产品，不对现有产品进行任何安装、修复或卸载。");
+        using (var ownKey = Registry.CurrentUser.OpenSubKey(@"Software\Arca\Installer"))
+        using (var components = ownKey?.OpenSubKey("Components"))
+            if (ownKey?.GetValue("InstallDir") is not null || (components?.ValueCount ?? 0) != 0) throw new InvalidOperationException("拒绝：检测到已有 Arca 安装器登记，需人工核对。");
+        if (File.Exists(link) || Directory.Exists(link)) throw new InvalidOperationException("拒绝：已有 Arca 开始菜单入口，不能覆盖。");
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        root = Path.Combine(local, "ArcaInstallerLab", Guid.NewGuid().ToString("N"));
+        AssertTree(root, local);
+        Directory.CreateDirectory(root);
+        install = Path.Combine(root, "Installed Program");
+        Log("本次日志与证据目录：" + root);
+        try
+        {
+            stage = "校验与准备 MSI";
+            var current = Package.Load(Path.Combine(AppContext.BaseDirectory, "packages", "Arca-0.5.3-win-x64-Setup.msi"), "0.5.3", NewHash, Path.Combine(root, "cache-new"), Log);
+            Package? previous = null;
+            var oldPath = Path.Combine(AppContext.BaseDirectory, "packages", "Arca-0.5.2-win-x64-Setup.msi");
+            if (File.Exists(oldPath)) previous = Package.Load(oldPath, "0.5.2", OldHash, Path.Combine(root, "cache-old"), Log);
+            if (previous is not null)
+            {
+                stage = "安装 0.5.2"; attempted.Add(previous.ProductCode);
+                ExecuteMsi("install-old", ["/i", previous.Path, "INSTALLDIR=" + install]);
+                VerifyInstalled(previous);
+                Pass("0.5.2 安装：文件、当前用户程序登记、安装目录与开始菜单均匹配。");
+            }
+            stage = previous is null ? "安装 0.5.3" : "升级至 0.5.3"; attempted.Add(current.ProductCode);
+            ExecuteMsi("install-new", ["/i", current.Path, "INSTALLDIR=" + install]);
+            VerifyInstalled(current);
+            var related = Native.Related(UpgradeCode);
+            if (related.Count != 1 || related[0] != current.ProductCode) throw new InvalidDataException("升级后产品登记不唯一，或旧产品未移除。");
+            if (previous is not null && Native.ProductInfo(previous.ProductCode, "ProductName") is not null) throw new InvalidDataException("旧版本产品仍登记。");
+            Pass(previous is null ? "0.5.3 安装及全部文件校验通过。" : "0.5.2 → 0.5.3 升级通过，旧产品已移除，全部新版本文件匹配。");
+
+            stage = "修复测试";
+            var sentinel = Path.Combine(install, "ArcaInstallerLab-user-data-" + Path.GetFileName(root) + ".txt");
+            const string sentinelText = "Arca 自建资料保留测试：中文状态与数据。\r\n";
+            File.WriteAllText(sentinel, sentinelText, new UTF8Encoding(false));
+            var target = current.Files.Single(f => f.Relative == @"app\Arca.dll");
+            var original = Path.Combine(install, target.Relative);
+            if (Hash(original) != target.Sha256) throw new InvalidDataException("修复样本与可信 MSI 不符。");
+            var retained = Path.Combine(root, "retained-Arca.dll");
+            File.Move(original, retained); // Only a previously hash-verified file in this GUID test installation.
+            if (File.Exists(original)) throw new IOException("测试文件未成功移走。");
+            ExecuteMsi("repair", ["/famus", current.ProductCode]);
+            VerifyInstalled(current);
+            if (File.ReadAllText(sentinel) != sentinelText) throw new InvalidDataException("修复改变了自建资料。");
+            Pass("原生 MSI 修复通过：移走的 Arca.dll 已恢复，全部文件哈希及自建资料正确。");
+
+            stage = "卸载测试";
+            AssertOwnedProduct(current.ProductCode);
+            ExecuteMsi("uninstall", ["/x", current.ProductCode]);
+            if (Native.Related(UpgradeCode).Count != 0 || Native.ProductInfo(current.ProductCode, "ProductName") is not null) throw new InvalidDataException("卸载后 Windows Installer 产品登记仍存在。");
+            if (File.Exists(link)) throw new InvalidDataException("卸载后开始菜单入口仍存在。");
+            foreach (var file in current.Files) if (File.Exists(Path.Combine(install, file.Relative))) throw new InvalidDataException("卸载后安装文件仍存在：" + file.Relative);
+            using (var own = Registry.CurrentUser.OpenSubKey(@"Software\Arca\Installer"))
+            using (var components = own?.OpenSubKey("Components"))
+                if (own?.GetValue("InstallDir") is not null || (components?.ValueCount ?? 0) != 0) throw new InvalidDataException("卸载后安装器登记值仍存在。");
+            if (!File.Exists(sentinel) || File.ReadAllText(sentinel) != sentinelText) throw new InvalidDataException("卸载未保留自建资料，不能判为通过。");
+            Pass("卸载通过：程序登记、开始菜单和安装文件均移除；自建资料仍保留。");
+            File.Delete(sentinel); // Remove only this tool's exact known-content test fixture after verification.
+            stage = "清理自建测试残留";
+            if (!RemoveEmptyInstallTree(install)) throw new IOException("测试安装目录存在未预期文件，已保留，请人工核对；不递归删除这些资料。");
+            outcome = "PASS";
+        }
+        catch (Exception ex)
+        {
+            outcome = "FAIL";
+            Log("FAIL 阶段：" + stage + "；" + ex);
+            if (!inFlight)
+            {
+                foreach (var code in attempted.Distinct().Reverse())
+                {
+                    try
+                    {
+                        if (Native.ProductInfo(code, "ProductName") is null) continue;
+                        AssertOwnedProduct(code);
+                        ExecuteMsi("failure-cleanup-" + code.Trim('{', '}'), ["/x", code]);
+                        Log("仅卸载本次 GUID 目录的测试产品：" + code);
+                    }
+                    catch (Exception cleanup) { Log("清理未完成，需人工查看本次证据目录：" + cleanup.Message); }
+                }
+            }
+            else Log("msiexec 尚未确认结束；保留现场，不启动并发卸载。请等待现有操作结束后查看日志。");
+        }
+        finally
+        {
+            if (!inFlight)
+                foreach (var cache in new[] { "cache-old", "cache-new" })
+                    try { RemoveOwnedTree(Path.Combine(root, cache)); } catch (Exception ex) { outcome = "FAIL"; Log("临时缓存清理未完成：" + ex.Message); }
+            Save();
+            Log("结果：" + outcome + "；报告：" + Path.Combine(root, "report.json"));
+        }
+        if (outcome == "PASS") Pass("ALL PASS。此结果只覆盖 Arca 安装器生命周期，不证明其他软件跨机恢复效果。");
+        return outcome == "PASS";
+    }
+
+    private void VerifyInstalled(Package package)
+    {
+        AssertOwnedProduct(package.ProductCode);
+        if (Native.ProductInfo(package.ProductCode, "VersionString") != package.Version) throw new InvalidDataException("Windows Installer 登记版本不匹配。");
+        using (var arp = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + package.ProductCode))
+            if (arp is null || Convert.ToString(arp.GetValue("DisplayName")) != "栖迁 Arca" || Convert.ToString(arp.GetValue("DisplayVersion")) != package.Version || Convert.ToInt32(arp.GetValue("WindowsInstaller") ?? 0) != 1) throw new InvalidDataException("当前用户程序列表中未正确登记 MSI 产品。");
+        foreach (var f in package.Files)
+        {
+            var actual = Path.Combine(install, f.Relative); AssertTree(actual, root);
+            if (!File.Exists(actual) || new FileInfo(actual).Length != f.Length || Hash(actual) != f.Sha256) throw new InvalidDataException("安装完整性失败：" + f.Relative);
+        }
+        if (!File.Exists(link)) throw new InvalidDataException("开始菜单入口缺失。");
+        var shortcut = ShellLinkStore.Read(link);
+        if (!Same(shortcut.Target, Path.Combine(install, "Arca.exe")) || !Same(shortcut.WorkingDirectory, install)) throw new InvalidDataException("开始菜单目标或工作目录错误。");
+    }
+    private void AssertOwnedProduct(string code)
+    {
+        if (!attempted.Contains(code) || !Same(Native.ProductInfo(code, "InstallLocation") ?? "", install)) throw new InvalidDataException("拒绝操作：产品安装位置不属于本次 GUID 测试目录：" + code);
+        AssertTree(install, root);
+    }
+    private void ExecuteMsi(string label, string[] arguments)
+    {
+        if (!VmGuard.Read().Allowed) throw new InvalidOperationException("VMware 门禁复查失败。");
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var arg in arguments.Concat(new[] { "/qn", "/norestart", "/l*v", Path.Combine(root, label + ".log") })) info.ArgumentList.Add(arg);
+        Log("执行阶段：" + stage + "；MSI 日志：" + label + ".log");
+        using var process = Process.Start(info) ?? throw new IOException("无法启动系统 msiexec。");
+        inFlight = true;
+        if (!process.WaitForExit(10 * 60 * 1000)) throw new TimeoutException("msiexec 超过十分钟仍未结束；不终止安装器，不继续其他修改。");
+        inFlight = false;
+        operations.Add(new { Stage = stage, Label = label, ExitCode = process.ExitCode }); Save();
+        if (process.ExitCode != 0) throw new IOException("msiexec 返回 " + process.ExitCode + "；阶段 " + stage + "。3010/1641 也不能在未重启验收前判为通过。");
+    }
+    private void RemoveOwnedTree(string path)
+    {
+        if (!Directory.Exists(path)) return;
+        AssertTree(path, root);
+        foreach (var entry in Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories)) AssertTree(entry, root);
+        Directory.Delete(path, true);
+    }
+    private bool RemoveEmptyInstallTree(string path)
+    {
+        if (!Directory.Exists(path)) return true;
+        AssertTree(path, root);
+        var empty = true;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(path, "*", SearchOption.TopDirectoryOnly))
+        {
+            AssertTree(entry, root);
+            if (Directory.Exists(entry)) empty &= RemoveEmptyInstallTree(entry);
+            else { empty = false; Log("保留测试安装目录中的非预期文件：" + entry); }
+        }
+        if (empty) Directory.Delete(path, false); // Never recursively delete the installation directory.
+        return empty;
+    }
+    internal static void AssertTree(string path, string parent)
+    {
+        var full = Path.GetFullPath(path); var boundary = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar);
+        if (!full.StartsWith(boundary + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("路径逃出本次范围：" + full);
+        for (var current = full; current.Length >= boundary.Length; current = Path.GetDirectoryName(current) ?? "")
+        {
+            if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new IOException("拒绝重解析点：" + current);
+            if (Same(current, boundary)) break;
+        }
+    }
+    internal static string Hash(string path) { using var stream = File.OpenRead(path); return Convert.ToHexString(SHA256.HashData(stream)); }
+    private static bool Same(string a, string b) => a.Length != 0 && b.Length != 0 && Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    private void Pass(string text) => Log("PASS " + text);
+    private void Log(string text) { lines.Add(text); display(text); Save(); }
+    private void Save()
+    {
+        if (root.Length == 0) return;
+        var report = JsonSerializer.Serialize(new { Outcome = outcome, Stage = stage, Root = root, InstallDirectory = install, InstallerStillRunning = inFlight, Operations = operations, Lines = lines }, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(Path.Combine(root, "report.json.tmp"), report, new UTF8Encoding(false));
+        File.Move(Path.Combine(root, "report.json.tmp"), Path.Combine(root, "report.json"), true);
+        File.WriteAllLines(Path.Combine(root, "results.txt"), lines, new UTF8Encoding(false));
+    }
+}
+
+internal sealed record Payload(string Id, string Relative, long Length, string Sha256);
+internal sealed record Package(string Path, string Version, string ProductCode, List<Payload> Files)
+{
+    internal static Package Load(string path, string version, string expectedHash, string cache, Action<string> log)
+    {
+        if (Acceptance.Hash(path) != expectedHash) throw new InvalidDataException("MSI SHA256 不匹配，拒绝运行：" + path);
+        Directory.CreateDirectory(cache);
+        using var db = new MsiDatabase(path);
+        var properties = db.Rows("SELECT `Property`,`Value` FROM `Property`", 2).ToDictionary(r => r[0], r => r[1]);
+        if (properties["UpgradeCode"] != Acceptance.UpgradeCode || properties["ProductName"] != "栖迁 Arca" || properties["ProductVersion"] != version || properties.ContainsKey("ALLUSERS")) throw new InvalidDataException("MSI 产品或安装范围不匹配。");
+        var dirs = db.Rows("SELECT `Directory`,`Directory_Parent`,`DefaultDir` FROM `Directory`", 3).ToDictionary(r => r[0]);
+        var components = db.Rows("SELECT `Component`,`Directory_`,`Attributes` FROM `Component`", 3).ToDictionary(r => r[0]);
+        var media = db.Rows("SELECT `Cabinet` FROM `Media`", 1);
+        if (media.Count != 1 || media[0][0] != "#payload.cab") throw new InvalidDataException("测试仅支持可信单内嵌 CAB 包。");
+        string Name(string raw) { var name = raw.Contains('|') ? raw.Split('|')[1] : raw; if (name.Length == 0 || name is "." or ".." || name.IndexOfAny(['\\', '/', ':']) >= 0) throw new InvalidDataException("MSI 名称越界。"); return name; }
+        string DirectoryPath(string key)
+        {
+            var segments = new List<string>(); var seen = new HashSet<string>();
+            while (key != "INSTALLDIR") { if (!seen.Add(key) || !dirs.TryGetValue(key, out var d)) throw new InvalidDataException("MSI 目录树越界或循环。"); segments.Add(Name(d[2])); key = d[1]; }
+            segments.Reverse(); return string.Join('\\', segments);
+        }
+        var rows = db.Rows("SELECT `File`,`Component_`,`FileName`,`FileSize` FROM `File`", 4);
+        if (rows.Count != 436) throw new InvalidDataException("MSI 文件计数不是本轮可信发行的 436 项。");
+        var cab = System.IO.Path.Combine(cache, "payload.cab"); db.Extract("payload.cab", cab);
+        var extracted = System.IO.Path.Combine(cache, "expanded"); Directory.CreateDirectory(extracted);
+        var expand = new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "expand.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { cab, "-F:*", extracted }) expand.ArgumentList.Add(arg);
+        using (var process = Process.Start(expand) ?? throw new IOException("无法启动系统 CAB 解压工具。")) { var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync(); process.WaitForExit(); Task.WaitAll(stdout, stderr); if (process.ExitCode != 0) throw new IOException("CAB 解压失败：" + stderr.Result); }
+        var files = new List<Payload>(); var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(row[0], "^F[0-9]{6}$") || components[row[1]][2] != "260") throw new InvalidDataException("MSI 文件标识或组件范围不匹配。");
+            var relative = System.IO.Path.Combine(DirectoryPath(components[row[1]][1]), Name(row[2]));
+            if (!destinations.Add(relative)) throw new InvalidDataException("MSI 存在重复目标文件。");
+            var source = System.IO.Path.Combine(extracted, row[0]); Acceptance.AssertTree(source, cache);
+            var length = long.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture);
+            if (new FileInfo(source).Length != length) throw new InvalidDataException("内嵌文件长度错误：" + relative);
+            files.Add(new(row[0], relative, length, Acceptance.Hash(source)));
+        }
+        if (Directory.EnumerateFiles(extracted).Count() != files.Count) throw new InvalidDataException("CAB 有未登记文件。");
+        log("PASS 可信 MSI " + version + "：固定 SHA256、436 项数据库元数据及内嵌内容已校验。");
+        return new(path, version, properties["ProductCode"], files);
+    }
+}

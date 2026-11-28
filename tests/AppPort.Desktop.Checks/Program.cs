@@ -1,0 +1,176 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using AppPort.Desktop;
+using AppPort.Core;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var bindingLog = new BindingLog();
+        PresentationTraceSources.DataBindingSource.Listeners.Add(bindingLog);
+        PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+        var app = new App();
+        app.InitializeComponent();
+        MainWindow? window = null;
+        try
+        {
+            AppIconChecks.Run();
+            window = new MainWindow(demo: true);
+            var items = window.AppsView.Cast<AppItem>().ToList();
+            Require(window.IsDemo && items.Count == 4, "Demo inventory");
+            Require(!window.CanExport && items.All(item => !item.IsSelected), "Initial selection is empty");
+            var selected = items[0];
+            selected.IsSelected = true;
+            Require(window.CanExport && !window.CanEstimate, "Demo selection can export but cannot inspect real files");
+            Require(selected.Associations.Count(item => item.IsSelected) == 3, "Suggested existing associations are selected");
+            var missing = selected.Associations.First(item => !item.CanSelect);
+            missing.IsSelected = true;
+            Require(!missing.IsSelected, "Unavailable association cannot be selected");
+            window.SearchText = "Notepad++";
+            Require(window.AppsView.Cast<AppItem>().Count() == 1 && window.CanExport && selected.IsSelected,
+                "Filtering preserves export selection outside visible results");
+            window.SearchText = "this-product-does-not-exist";
+            Require(window.ShowListEmpty, "Search empty state");
+            window.SearchText = "";
+            window.SupportFilter = 1;
+            Require(window.AppsView.Cast<AppItem>().Count() == 2 && window.CanExport, "Rule coverage filter preserves selections");
+            window.SupportFilter = 2;
+            Require(window.AppsView.Cast<AppItem>().Count() == 2 && window.CanExport && selected.IsSelected, "Unsupported filter preserves hidden selections");
+            window.SupportFilter = 0;
+            window.SelectedApp = selected;
+            var outputArgument = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal));
+            var output = outputArgument is not null ? Path.GetFullPath(outputArgument) : Path.GetFullPath("artifacts/ui");
+            Directory.CreateDirectory(output);
+            Render(window, 1320, 900, Path.Combine(output, "arca-main.png"));
+            Render(window, 1040, 720, Path.Combine(output, "arca-main-minimum.png"));
+            window.SelectedApp = null;
+            Require(window.ShowDetailEmpty && !window.ShowDetail, "Detail empty state");
+            Render(window, 1260, 840, Path.Combine(output, "appport-empty-detail.png"));
+            var catalog = new RuleCatalogWindow(new RuleCatalog().Rules);
+            var catalogLayout = (Grid)catalog.Content;
+            var catalogBody = catalogLayout.Children.OfType<Grid>().Single();
+            var catalogList = catalogBody.Children.OfType<ListBox>().Single();
+            var catalogDetails = catalogBody.Children.OfType<TextBox>().Single();
+            Require(catalogList.Items.Count == new RuleCatalog().Rules.Count && catalogList.Items.Count >= 22, "All bundled rules appear in the catalog");
+            for (var index = 0; index < catalogList.Items.Count; index++)
+            {
+                catalogList.SelectedIndex = index;
+                Require(catalogDetails.Text.Contains("官方来源") && catalogDetails.Text.Contains("https://") && catalogDetails.Text.Length > 50,
+                    "Each catalog selection renders locations and sources");
+            }
+            Render(catalog, 900, 650, Path.Combine(output, "appport-rules.png"));
+            catalog.Close();
+            var snapshot = DemoData.Create();
+            var plan = ReportWriter.CreatePlan(snapshot, snapshot.Applications.Select(item =>
+                new PlanSelection(item, item.Associations.Select(source => source.Id).ToArray())));
+            var backup = new BackupWindow(plan);
+            Require(((CheckBox)backup.FindName("FullKnownScope")).IsChecked == true, "Full known backup scope is the default");
+            ((CheckBox)backup.FindName("ClosedApplications")).IsChecked = true;
+            Require(!((Button)backup.FindName("StartButton")).IsEnabled, "Demo cannot perform a real backup");
+            Render(backup, 840, 760, Path.Combine(output, "arca-backup.png"));
+            Render(backup, 740, 610, Path.Combine(output, "arca-backup-minimum.png"));
+            RequireVisibleAction(backup, 610);
+            backup.Close();
+            var restore = new RestoreWindow([]);
+            ((CheckBox)restore.FindName("ClosedApplications")).IsChecked = true;
+            Require(!((Button)restore.FindName("StartButton")).IsEnabled, "Restore requires a verified bundle and mappings");
+            Require(((RadioButton)restore.FindName("KeepExisting")).IsChecked == true, "Restore preserves existing files by default");
+            Render(restore, 1120, 850, Path.Combine(output, "arca-restore.png"));
+            Render(restore, 960, 680, Path.Combine(output, "arca-restore-minimum.png"));
+            RequireVisibleAction(restore, 680);
+            var restoreVisual = (Visual)restore.Content;
+            var confirmation = (Border)restore.FindName("ConfirmationPanel");
+            var confirmBottom = confirmation.TransformToAncestor(restoreVisual).Transform(new Point(0, confirmation.ActualHeight));
+            var returnButton = (Button)restore.FindName("CancelButton");
+            var startButton = (Button)restore.FindName("StartButton");
+            var startPoint = startButton.TransformToAncestor(restoreVisual).Transform(new Point());
+            var returnPoint = returnButton.TransformToAncestor(restoreVisual).Transform(new Point());
+            Require(confirmBottom.Y < startPoint.Y && returnPoint.X + returnButton.ActualWidth < startPoint.X,
+                "Restore confirmation is on its own fixed row; return and restore actions are separated");
+            var verifyButton = (Button)restore.FindName("LoadButton");
+            var verifyPoint = verifyButton.TransformToAncestor(restoreVisual).Transform(new Point());
+            Require(verifyPoint.X < 480 && verifyPoint.Y < startPoint.Y - 200,
+                "Verification belongs to the backup source area, away from the final restore action");
+            DesktopRegressionChecks.Run(restore, plan);
+            restore.Close();
+            if (args.Contains("--installed-preview", StringComparer.Ordinal))
+            {
+                var installed = InstalledIconPreview.Create();
+                try
+                {
+                    Render(installed, 1320, 900, Path.Combine(output, "arca-installed.png"));
+                    Render(installed, 1040, 720, Path.Combine(output, "arca-installed-minimum.png"));
+                    ((Expander)installed.FindName("MigrationNotes")).IsExpanded = true;
+                    Render(installed, 1320, 900, Path.Combine(output, "arca-installed-notes.png"));
+                }
+                finally { installed.Close(); }
+            }
+            Require(window.Icon is not null, "Brand icon loads from the application assembly");
+            Require(bindingLog.Messages.Count == 0, "No WPF binding warnings: " + string.Join(" | ", bindingLog.Messages));
+            Console.WriteLine("PASS Desktop: initialization, selection, search, coverage filters, all catalog entries, backup/restore defaults, brand icon, empty states, and WPF bindings.");
+            Console.WriteLine("PASS Render: main 1320x900 / 1040x720, backup 840x760, restore 1120x850; generated images in " + output);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.ToString());
+            return 1;
+        }
+        finally
+        {
+            window?.Close();
+            app.Shutdown();
+        }
+    }
+
+    internal static void Render(Window window, int width, int height, string path)
+    {
+        var visual = (FrameworkElement)window.Content;
+        visual.Measure(new Size(width, height));
+        visual.Arrange(new Rect(0, 0, width, height));
+        visual.UpdateLayout();
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        if (window is MainWindow main && main.SelectedApp is { } selected)
+        {
+            ((ListBox)main.FindName("AppList")).ScrollIntoView(selected);
+            visual.UpdateLayout();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var backdrop = new DrawingVisual();
+        using (var drawing = backdrop.RenderOpen())
+            drawing.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
+        bitmap.Render(backdrop);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+    }
+
+    private static void Require(bool condition, string description)
+    {
+        if (!condition) throw new InvalidOperationException(description);
+    }
+
+    private static void RequireVisibleAction(Window window, int contentHeight)
+    {
+        var button = (Button)window.FindName("StartButton");
+        var point = button.TransformToAncestor((Visual)window.Content).Transform(new Point(0, button.ActualHeight));
+        Require(point.Y <= contentHeight && button.ActualHeight >= 28, "Primary action remains visible in the smallest content area");
+    }
+
+    private sealed class BindingLog : TraceListener
+    {
+        public List<string> Messages { get; } = [];
+        public override void Write(string? message) { if (!string.IsNullOrWhiteSpace(message)) Messages.Add(message); }
+        public override void WriteLine(string? message) => Write(message);
+    }
+}
