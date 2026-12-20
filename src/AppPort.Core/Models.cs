@@ -15,6 +15,8 @@ public sealed record InstalledApp
     public string Source { get; init; } = "";
     public string RegistryView { get; init; } = "";
     public bool ManuallyAdded { get; init; }
+    /// <summary>Safe display metadata captured from the source uninstall record. Executable maintenance commands are excluded.</summary>
+    public List<RegistryValueData> RegistrationValues { get; init; } = [];
 }
 
 public sealed record Association

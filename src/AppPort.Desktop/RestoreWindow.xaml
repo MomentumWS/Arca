@@ -147,6 +147,8 @@
                         <Button Content="复制报告" Click="CopyReport_Click" Padding="10,4" ToolTip="复制本次恢复的文件、系统入口与错误记录"/>
                         <Button Content="保存报告" Click="SaveReport_Click" Padding="10,4" Margin="8,0,0,0" ToolTip="保存为文本文件，便于检查具体错误"/>
                         <Button x:Name="OpenJournalButton" Content="打开日志目录" Click="OpenJournal_Click" Padding="10,4" Margin="8,0,0,0" IsEnabled="False"/>
+                        <Button x:Name="RollbackButton" Content="撤销本次恢复" Click="Rollback_Click" Padding="10,4" Margin="8,0,0,0" IsEnabled="False"
+                                ToolTip="仅回滚仍保持本次恢复内容的目标，已被用户修改的内容会保留并报告冲突"/>
                     </StackPanel>
                     <TextBox x:Name="ResultText" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Height="64" VerticalScrollBarVisibility="Auto" Padding="10" Margin="0,5,0,0" Background="#EDF2FA" BorderThickness="0" Foreground="#425773" TextChanged="ResultTextChanged"
                              Text="先选择备份并校验。软件页会显示程序、配置和注册表是否已保存，以及安装位置的匹配依据。"/>

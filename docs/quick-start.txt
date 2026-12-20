@@ -1,12 +1,12 @@
-栖迁 Arca 1.0.0 · 软件迁移与数据保全
+栖迁 Arca 1.1.0 · 软件迁移与数据保全
 
 由 MomentumWS 开发。项目源码采用 GPL-3.0-only，完整许可见 LICENSE。
-对应源码：https://github.com/MomentumWS/Arca/tree/v1.0.0
+对应源码：https://github.com/MomentumWS/Arca/tree/v1.1.0
 
-适用于 Windows x64。推荐运行 Arca-1.0.0-win-x64-Setup.msi，使用 Windows 原生向导安装。
+适用于 Windows x64。推荐运行 Arca-1.1.0-win-x64-Setup.msi，使用 Windows 原生向导安装。
 默认安装到当前用户 LocalAppData\Programs\Arca，可从开始菜单启动，从 Windows 程序列表修复或卸载。
 发行包自带运行时，无需安装 Visual Studio 或 .NET。也可使用便携 ZIP：
-请解压并保留整个 Arca-1.0.0-win-x64 文件夹，双击根目录的 Arca.exe 启动。
+请解压并保留整个 Arca-1.1.0-win-x64 文件夹，双击根目录的 Arca.exe 启动。
 app 存放程序、运行库、语言与规则；docs 为文档，licenses 为许可声明。
 请保持这些子目录完整，不要只复制两个 EXE。
 新版使用蓝色文件夹图标。AppPort.exe 是历史版本，请使用本目录中的 Arca.exe。

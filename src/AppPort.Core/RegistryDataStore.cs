@@ -172,6 +172,28 @@ public static class RegistryDataStore
         }
     }
 
+    public static void VerifyApplied(RegistrySnapshot expected, string targetRoot, string view,
+        bool allowMachineRegistry, CancellationToken token = default)
+    {
+        var actual = Capture(targetRoot, view, token);
+        var errors = actual.Issues.Where(issue => issue.Level == TransferIssueLevel.Error).ToList();
+        if (errors.Count > 0) throw new IOException("写入后无法完整读取目标注册表：" + string.Join("；", errors.Select(issue => issue.Message)));
+        var keys = actual.Keys.ToDictionary(key => key.RelativePath, StringComparer.OrdinalIgnoreCase);
+        foreach (var expectedKey in expected.Keys)
+        {
+            if (!keys.TryGetValue(expectedKey.RelativePath, out var actualKey))
+                throw new IOException("写入后缺少注册表键：" + Combine(targetRoot, expectedKey.RelativePath));
+            var values = actualKey.Values.ToDictionary(value => value.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var expectedValue in expectedKey.Values)
+            {
+                if (!values.TryGetValue(expectedValue.Name, out var actualValue) ||
+                    !actualValue.Kind.Equals(expectedValue.Kind, StringComparison.OrdinalIgnoreCase) ||
+                    actualValue.DataJson != expectedValue.DataJson)
+                    throw new IOException("写入后注册表值与备份不一致：" + ValuePath(Combine(targetRoot, expectedKey.RelativePath), expectedValue.Name));
+            }
+        }
+    }
+
     public static void ValidatePath(string path, bool allowMachineRegistry = false)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0') || path.Contains('/') ||

@@ -413,6 +413,7 @@ public partial class RestoreWindow : Window
     {
         _restoreReport = ""; _journalPath = "";
         if (ReportActions is not null) ReportActions.Visibility = Visibility.Collapsed;
+        if (RollbackButton is not null) RollbackButton.IsEnabled = false;
     }
 
     private void SetRestoreReport(string text, string journalPath)
@@ -423,6 +424,7 @@ public partial class RestoreWindow : Window
         ResultText.Text = text;
         ReportActions.Visibility = Visibility.Visible;
         OpenJournalButton.IsEnabled = !string.IsNullOrWhiteSpace(journalPath) && File.Exists(journalPath);
+        RollbackButton.IsEnabled = OpenJournalButton.IsEnabled;
         ResultDetails.IsExpanded = true;
         ClosedApplications.IsChecked = false;
     }
@@ -460,6 +462,29 @@ public partial class RestoreWindow : Window
             using var process = Process.Start(start);
         }
         catch (Exception ex) { MessageBox.Show(this, "无法打开日志目录：" + ex.Message, "恢复报告", MessageBoxButton.OK, MessageBoxImage.Information); }
+    }
+
+    private async void Rollback_Click(object sender, RoutedEventArgs e)
+    {
+        if (_operation is not null || string.IsNullOrWhiteSpace(_journalPath) || !File.Exists(_journalPath)) return;
+        var journalPath = _journalPath;
+        var token = StartOperation("正在检查并撤销本次恢复");
+        try
+        {
+            var result = await RestoreRollback.RollbackAsync(journalPath, token);
+            var output = new StringBuilder(result.Completed ? "本次恢复已撤销。" : "撤销未完全完成，请处理下列问题。");
+            output.AppendLine().AppendLine($"已回滚 {result.FilesRolledBack:N0} 个项目");
+            output.AppendLine($"原恢复日志：{journalPath}");
+            output.AppendLine($"回滚结果：{result.JournalPath}");
+            foreach (var issue in result.Issues) output.AppendLine($"[{issue.Code}] {issue.Path}\n{issue.Message}");
+            output.AppendLine(result.Completed
+                ? "目标文件已恢复到本次操作前的状态。请重新核对资料和软件设置。"
+                : "发生冲突的目标保持原样，请根据报告逐项核对；已经成功回滚的项目已写入结果日志。");
+            SetRestoreReport(output.ToString(), journalPath);
+        }
+        catch (OperationCanceledException) { SetRestoreReport("撤销已取消。已处理项目和结果日志会保留，请重新核对目标。", journalPath); }
+        catch (Exception exception) { SetRestoreReport($"撤销未完成：{exception.Message}\n类型：{exception.GetType().Name} · HResult：0x{exception.HResult:X8}", journalPath); }
+        finally { EndOperation(); }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

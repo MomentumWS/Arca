@@ -90,6 +90,7 @@ tests.Run("Registry: logical types, default values, empty keys and merge round t
     using (var target = baseKey.CreateSubKey(fixture.RegistrySubKey("DirectRestore"), true))
         target.SetValue("KeepExtra", "existing-target-value", RegistryValueKind.String);
     RegistryDataStore.Apply(registrySnapshot, fixture.RegistryPath("DirectRestore"), registryView, false);
+    RegistryDataStore.VerifyApplied(registrySnapshot, fixture.RegistryPath("DirectRestore"), registryView, false);
     var restored = RegistryDataStore.Capture(fixture.RegistryPath("DirectRestore"), registryView);
     Require(restored.Issues.Count == 0, "注册表恢复后不能完整读取。");
     CompareRegistry(registrySnapshot, restored);
@@ -366,14 +367,37 @@ await tests.RunAsync("Restore: KeepExisting retains target bytes and ReplaceWith
     var keep = await new RestoreEngine().RestoreAsync(Request(bundlePath, mappings, fixture.PathFor("keep-journal")));
     Require(!keep.Completed && keep.Issues.Any(issue => issue.Code == "ExistingFileKept"), "保留策略未记录未恢复项目。");
     Require((await File.ReadAllBytesAsync(target)).SequenceEqual(previous), "保留策略覆盖了目标数据。");
-    var replace = await new RestoreEngine().RestoreAsync(Request(bundlePath, mappings, fixture.PathFor("replace-journal")) with { ConflictPolicy = RestoreConflictPolicy.ReplaceWithRollback });
+    var replaceMappings = RestorePlanner.CreateMappings(completedManifest!, fixture.PathFor("conflict-replace-target"));
+    var replaceTargetRoot = replaceMappings.Single(mapping => mapping.RootId == fileRoot.Id).TargetPath;
+    Directory.CreateDirectory(replaceTargetRoot);
+    var replaceTarget = Path.Combine(replaceTargetRoot, "program.bin");
+    await File.WriteAllBytesAsync(replaceTarget, previous);
+    if (adsSupported) await File.WriteAllBytesAsync(replaceTarget + adsName, Encoding.UTF8.GetBytes("previous-ads-fixture"));
+    var replace = await new RestoreEngine().RestoreAsync(Request(bundlePath, replaceMappings, fixture.PathFor("replace-journal")) with { ConflictPolicy = RestoreConflictPolicy.ReplaceWithRollback });
     Require(replace.Completed, "覆盖恢复存在问题：" + Codes(replace.Issues));
-    CompareFiles(data, targetRoot, adsSupported);
+    CompareFiles(data, replaceTargetRoot, adsSupported);
     var priorHash = Hash(previous);
     var rollback = replace.RollbackLocations.Where(File.Exists).FirstOrDefault(path => Hash(File.ReadAllBytes(path)) == priorHash);
     Require(rollback is not null, "旧目标数据没有可读取回退副本。");
     if (adsSupported)
         Require((await File.ReadAllBytesAsync(rollback! + adsName)).SequenceEqual(Encoding.UTF8.GetBytes("previous-ads-fixture")), "回退副本遗漏旧 ADS。");
+    var rollbackResult = await RestoreRollback.RollbackAsync(replace.JournalPath);
+    Require(rollbackResult.Completed && rollbackResult.FilesRolledBack >= 1, "恢复日志回滚未完成：" + Codes(rollbackResult.Issues));
+    Require((await File.ReadAllBytesAsync(replaceTarget)).SequenceEqual(previous), "一键回滚没有恢复覆盖前的目标内容。");
+    if (adsSupported)
+        Require((await File.ReadAllBytesAsync(replaceTarget + adsName)).SequenceEqual(Encoding.UTF8.GetBytes("previous-ads-fixture")), "一键回滚遗漏覆盖前 ADS。");
+    Require(!File.Exists(Path.Combine(replaceTargetRoot, "large.bin")) && !File.Exists(Path.Combine(replaceTargetRoot, "配置", "设置.json")),
+        "一键回滚没有删除本次新建的文件：" + string.Join(",", Directory.EnumerateFiles(replaceTargetRoot, "*", SearchOption.AllDirectories).Select(Path.GetFileName)));
+
+    var conflictMappings = RestorePlanner.CreateMappings(completedManifest!, fixture.PathFor("rollback-conflict-target"));
+    var conflict = await new RestoreEngine().RestoreAsync(Request(bundlePath, conflictMappings, fixture.PathFor("rollback-conflict-journal")) with
+    { ConflictPolicy = RestoreConflictPolicy.ReplaceWithRollback });
+    Require(conflict.Completed, "回滚冲突样本恢复失败：" + Codes(conflict.Issues));
+    var conflictTarget = Path.Combine(conflictMappings.Single(mapping => mapping.RootId == fileRoot.Id).TargetPath, "program.bin");
+    await File.WriteAllTextAsync(conflictTarget, "user-edited-after-restore");
+    var conflictRollback = await RestoreRollback.RollbackAsync(conflict.JournalPath);
+    Require(!conflictRollback.Completed && conflictRollback.Issues.Any(issue => issue.Code == "RollbackConflict") &&
+        await File.ReadAllTextAsync(conflictTarget) == "user-edited-after-restore", "用户修改后的目标被回滚覆盖。");
 });
 
 await tests.RunAsync("Restore: cancellation after a committed replacement retains old bytes and a readable journal", async () =>

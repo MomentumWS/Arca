@@ -1,12 +1,14 @@
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace AppPort.Core;
 
 public sealed record WindowsApplicationEntry(string ApplicationId, string Name, string Version, string Publisher,
-    string InstallDirectory, List<WindowsShortcutEntry> Shortcuts, string RegistrationKey);
+    string InstallDirectory, List<WindowsShortcutEntry> Shortcuts, string RegistrationKey,
+    List<RegistryValueData> RegistrationValues = null!);
 public sealed record WindowsShortcutEntry(string Name, string Target, string Arguments, string WorkingDirectory, string Sha256);
 
 public static class WindowsIntegration
@@ -18,7 +20,8 @@ public static class WindowsIntegration
     {
         if (!manifest.Files.Any(file => !file.IsDirectory && file.RelativePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))) return;
         var shortcuts = new List<(string Name, ShellLinkStore.Link Link)>();
-        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms,
+            Environment.SpecialFolder.Desktop, Environment.SpecialFolder.CommonDesktopDirectory })
         {
             var start = Environment.GetFolderPath(folder);
             if (!Directory.Exists(start)) continue;
@@ -67,8 +70,36 @@ public static class WindowsIntegration
                     PathPolicy.IsLocalAbsolute(working) && PathPolicy.IsWithin(working, app.InstallLocation)
                         ? Path.GetRelativePath(app.InstallLocation, working) : ""));
             }
+            CaptureAppPaths(app, files, entries, token);
             if (entries.Count == 0) entries.AddRange(EntryPoints(manifest, backup));
             manifest.Applications[index] = backup with { EntryPoints = entries.Select(entry => entry with { Name = new string(entry.Name.Take(256).ToArray()) }).Distinct().ToList() };
+        }
+    }
+
+    private static void CaptureAppPaths(InstalledApp app, Dictionary<string, (BackupRoot Root, BackupFile File)> files,
+        List<ApplicationEntryPoint> entries, CancellationToken token)
+    {
+        foreach (var pair in files)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!pair.Key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+            var executable = Path.Combine(app.InstallLocation, pair.Key);
+            var name = Path.GetFileName(executable);
+            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            foreach (var view in Environment.Is64BitOperatingSystem ? new[] { RegistryView.Registry64, RegistryView.Registry32 } : new[] { RegistryView.Registry32 })
+            {
+                try
+                {
+                    using var root = RegistryKey.OpenBaseKey(hive, view);
+                    using var key = root.OpenSubKey(AppPaths + name, writable: false);
+                    var registered = key?.GetValue(null, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                    if (registered is null || !SamePath(registered, executable)) continue;
+                    entries.Add(new(Path.GetFileNameWithoutExtension(name), pair.Key, "", Path.GetDirectoryName(pair.Key) ?? ""));
+                    break;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                { }
+            }
         }
     }
 
@@ -114,9 +145,9 @@ public static class WindowsIntegration
             }
             if (installation is not null && entries.Count > 0)
                 result.Add(new(app.Id, app.Name, app.Version, app.Publisher, installation, entries,
-                    Uninstall + "ArcaRestore_" + InstalledAppsReader.StableId(app.Id + "|" + installation)));
+                    Uninstall + "ArcaRestore_" + InstalledAppsReader.StableId(app.Id + "|" + installation), app.RegistrationValues ?? []));
             else if (manifest.Roots.Any(root => root.ApplicationId == app.Id && EnvironmentRestorePlanner.IsProgramSource(app, root.Source)))
-                result.Add(new(app.Id, app.Name, app.Version, app.Publisher, "", [], ""));
+                result.Add(new(app.Id, app.Name, app.Version, app.Publisher, "", [], "", app.RegistrationValues ?? []));
         }
         return result;
     }
@@ -208,6 +239,12 @@ public static class WindowsIntegration
                             key.SetValue("Publisher", application.Publisher); key.SetValue("InstallLocation", application.InstallDirectory);
                             key.SetValue("DisplayIcon", application.Shortcuts[0].Target); key.SetValue("Comments", "栖迁恢复的程序文件与入口；维护、修复及卸载组件需匹配版本的官方安装器。");
                             key.SetValue("NoRemove", 1, RegistryValueKind.DWord); key.SetValue("NoModify", 1, RegistryValueKind.DWord); key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                            foreach (var value in application.RegistrationValues ?? [])
+                            {
+                                try { SetSafeRegistrationValue(key, value); }
+                                catch (Exception exception) when (exception is ArgumentException or InvalidDataException or FormatException or OverflowException)
+                                { issues.Add(new("RegistrationMetadataSkipped", "HKCU\\" + application.RegistrationKey + "\\" + value.Name, "源登记的显示元数据无法安全恢复：" + exception.Message, TransferIssueLevel.Information)); }
+                            }
                             key.Flush(); operation.Status = "Created"; await Save();
                             issues.Add(new("ApplicationRegistrationCreated", @"HKCU\" + application.RegistrationKey,
                                 $"已将“{application.Name}”登记到当前用户的 Windows 程序列表；可刷新“程序和功能”查看。维护与卸载仍需匹配版本的官方安装器。", TransferIssueLevel.Information));
@@ -295,6 +332,21 @@ public static class WindowsIntegration
         if (read("Path") is { } additionalPath && additionalPath is not string)
             return "现有 App Paths 的可选 Path 不是字符串，无法确认环境设置。";
         return null;
+    }
+
+    private static void SetSafeRegistrationValue(RegistryKey key, RegistryValueData value)
+    {
+        if (value.Name is not ("Comments" or "URLInfoAbout" or "HelpLink" or "Readme" or "Contact" or "InstallDate" or "Language" or "EstimatedSize"))
+            return;
+        var kind = Enum.Parse<RegistryValueKind>(value.Kind, ignoreCase: true);
+        object data = kind switch
+        {
+            RegistryValueKind.String or RegistryValueKind.ExpandString => JsonSerializer.Deserialize<string>(value.DataJson) ?? "",
+            RegistryValueKind.DWord => JsonSerializer.Deserialize<int>(value.DataJson),
+            RegistryValueKind.QWord => JsonSerializer.Deserialize<long>(value.DataJson),
+            _ => throw new InvalidDataException("不支持的显示元数据类型。")
+        };
+        key.SetValue(value.Name, data, kind);
     }
 
     private static bool SamePath(string first, string second) => PathPolicy.IsLocalAbsolute(first) && PathPolicy.IsLocalAbsolute(second) &&

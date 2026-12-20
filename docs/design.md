@@ -34,7 +34,8 @@ InstalledApp → AppAssessment / Association → MigrationPlan
 | `BundleArchive` / `BundleStore` / `BlobStore` | 单文件 ZIP 容器与旧目录读取、分块、SHA-256、可选密码加密、清单状态 |
 | `RegistryDataStore` / `AlternateDataStreams` | 带类型注册表快照、文件命名流枚举 |
 | `RestorePlanner` / `EnvironmentRestorePlanner` / `RestoreEngine` | 资料提取或软件安装位置匹配、全局预检、暂存提交、冲突与旧内容保全 |
-| `WindowsIntegration` / `ShellLinkStore` / `RegistryPathMapper` | 已捕获 EXE 的快捷方式、当前用户登记、限定范围的注册表字符串路径映射 |
+| `WindowsIntegration` / `ShellLinkStore` / `RegistryPathMapper` | 保存并重建开始菜单、桌面和 App Paths 入口，维护安全的当前用户登记，执行限定范围的注册表字符串路径映射 |
+| RestoreRollback | 根据恢复日志检查目标指纹，撤销仍保持本次写入状态的文件与应用注册表 |
 | `AppPort.Desktop` | 栖迁 Arca 的 WPF 扫描、选择、备份与恢复界面 |
 | `AppPort.Cli` | 扫描、计划导出、备份、校验、提取或映射恢复 |
 | 三个 Checks 项目 | 扫描回归、隔离数据往返、界面状态与离屏渲染 |
@@ -67,13 +68,13 @@ Known Folder 解析实际目录，保留原 `Path` 与 `{RoamingAppData}` 等 `P
 
 软件模式默认恢复允许的应用用户设置；其他模式默认生成 typed JSON。HKLM 需独立允许和操作系统权限，只允许具体应用分支，拒绝系统与过宽分支，写入前验证快照并保存旧目标。直接恢复以合并方式写入，保留目标额外值。
 
-旧电脑 ACL 不会带到新用户；仅对应用注册表字符串中的已备份路径前缀调整，不修改普通文件正文和二进制。快捷方式与当前用户程序登记单独创建并记录日志，绝不声明重建了 MSI 安装器、COM、服务或驱动。这些依赖及授权须通过官方安装或专用适配完成。
+旧电脑 ACL 不会带到新用户；仅对应用注册表字符串中的已备份路径前缀调整，不修改普通文件正文和二进制。快捷方式、App Paths 和当前用户程序登记单独创建并记录日志，程序登记写入后会重新读取目标字段核对。源卸载记录只保存安全显示元数据，不复制卸载命令、MSI 产品码、COM 类、服务或驱动。这些依赖及授权须通过官方安装或专用适配完成。
 
 ## 环境独立性的边界
 
 包本身不绑定旧电脑：可选密码密钥由 PBKDF2 派生，目标机凭密码读取，不借用旧系统 DPAPI。软件原有的数据加密却可能绑定旧账号、系统或硬件。掉登录可以接受，但不能保证所有机器绑定密文能解密，需专用导出与恢复验证。
 
-Arca 的 Windows x64 发行包已自带 .NET 10.0.13 运行时，目标机无需安装 Visual Studio 或 .NET；开发构建仍需 SDK。自带运行时不解除操作系统、权限及源软件依赖限制，其他架构部署尚未验证。没有 VSS、在线数据库快照、自动部署、断点续传、一键撤销、局域网直连或离线旧系统读取。
+Arca 的 Windows x64 发行包已自带 .NET 10.0.13 运行时，目标机无需安装 Visual Studio 或 .NET；开发构建仍需 SDK。自带运行时不解除操作系统、权限及源软件依赖限制，其他架构部署尚未验证。没有 VSS、在线数据库快照、自动部署、断点续传、局域网直连或离线旧系统读取。回滚入口针对单轮恢复日志，不能撤销软件自身启动后的外部变化。
 
 ## 下一步验收
 

@@ -27,6 +27,7 @@ internal static class TransferCommands
                 "backup" => ["--closed", "--encrypt"],
                 "verify" => ["--ask-password"],
                 "restore" => ["--closed", "--ask-password", "--replace", "--map-user"],
+                "rollback" => [],
                 _ => throw new ArgumentException("未知操作。")
             };
             if (flags.Except(allowed).Any() || command == "verify" && target is not null)
@@ -53,6 +54,14 @@ internal static class TransferCommands
                 await BundleStore.VerifyAsync(bundle, cancellationToken: cancellation.Token);
                 Console.WriteLine($"数据完整性校验通过；源备份状态：{bundle.Manifest.State}。软件跨机可用性仍需验证。");
                 return bundle.Manifest.CaptureComplete ? 0 : 2;
+            }
+            if (command == "rollback")
+            {
+                if (target is not null) throw new ArgumentException("回滚不接受 --to 参数。");
+                var rollback = await RestoreRollback.RollbackAsync(source, cancellation.Token);
+                Console.WriteLine($"{(rollback.Completed ? "本次恢复已撤销" : "撤销有待处理事项")}，已回滚 {rollback.FilesRolledBack:N0} 个项目。\n结果：{rollback.JournalPath}");
+                foreach (var issue in rollback.Issues) Console.Error.WriteLine($"[{issue.Code}] {issue.Path}：{issue.Message}");
+                return rollback.Completed ? 0 : 2;
             }
             if (target is null) throw new ArgumentException("恢复需要 --to 目录。");
             List<RestoreMapping> mappings;

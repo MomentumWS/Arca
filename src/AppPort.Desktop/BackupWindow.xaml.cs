@@ -112,6 +112,9 @@ public partial class BackupWindow : Window
             output.AppendLine().AppendLine($"压缩备份文件：{destination}");
             if (File.Exists(destination)) output.AppendLine($"文件大小：{SizeEstimate.FormatBytes(new FileInfo(destination).Length)}");
             output.AppendLine($"文件与目录记录：{result.Files.Count:N0} · 问题：{result.Issues.Count:N0}");
+            var entryPoints = result.Applications.Sum(application => application.EntryPoints.Count);
+            var registrationValues = result.Applications.Sum(application => application.Application.RegistrationValues.Count);
+            output.AppendLine($"软件入口：{entryPoints:N0} 条（开始菜单、桌面快捷方式或 App Paths）· 安全登记元数据：{registrationValues:N0} 项");
             foreach (var issue in result.Issues) output.AppendLine($"[{issue.Code}] {issue.Path}\n{issue.Message}");
             output.AppendLine("请保留源电脑数据，直到目标电脑已恢复并验证资料完整、软件操作正常。");
             ResultText.Text = output.ToString();

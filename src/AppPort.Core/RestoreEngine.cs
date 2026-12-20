@@ -153,6 +153,12 @@ public sealed class RestoreEngine
                         await SaveJournalAsync(journalPath, journal, CancellationToken.None);
                         RegistryDataStore.Apply(registry.Snapshot, registry.Mapping.TargetPath, registry.Root.Source.RegistryView,
                             request.AllowMachineRegistry, cancellationToken);
+                        RegistryDataStore.VerifyApplied(registry.Snapshot, registry.Mapping.TargetPath, registry.Root.Source.RegistryView,
+                            request.AllowMachineRegistry, cancellationToken);
+                        var appliedPath = Path.Combine(runDirectory, "registry-applied-" + InstalledAppsReader.StableId(registry.Root.Id) + ".json");
+                        var applied = RegistryDataStore.Capture(registry.Mapping.TargetPath, registry.Root.Source.RegistryView, cancellationToken);
+                        await SaveJsonAsync(appliedPath, applied, cancellationToken);
+                        journalEntry.AppliedCopy = appliedPath;
                         journalEntry.Status = "Applied";
                     }
                 }
@@ -437,7 +443,15 @@ public sealed class RestoreEngine
             var existed = File.Exists(item.Target);
             if (existed && request.ConflictPolicy == RestoreConflictPolicy.KeepExisting)
                 throw new IOException("目标文件在恢复过程中出现，已保留该文件，未覆盖。");
-            var record = new JournalEntry { Kind = "File", Target = item.Target, PreviousExisted = existed, Status = "Prepared" };
+            var record = new JournalEntry
+            {
+                Kind = "File", Target = item.Target, PreviousExisted = existed, Status = "Prepared",
+                AppliedLength = item.Entry.Content!.Length, AppliedSha256 = item.Entry.Content.Sha256,
+                AppliedStreams = item.Entry.AlternateStreams.Select(stream => new JournalStream
+                {
+                    Name = stream.Name, Length = stream.Content.Length, Sha256 = stream.Content.Sha256
+                }).ToList()
+            };
             if (existed)
             {
                 var previous = Path.Combine(runDirectory, "files", Guid.NewGuid().ToString("N") + ".previous");
@@ -624,7 +638,18 @@ public sealed class RestoreEngine
         public string? PreviousCopy { get; set; }
         public bool PreviousExisted { get; init; }
         public string? AtomicRollback { get; set; }
+        public string? AppliedCopy { get; set; }
+        public long AppliedLength { get; set; }
+        public string AppliedSha256 { get; set; } = "";
+        public List<JournalStream> AppliedStreams { get; init; } = [];
         public string? RegistryView { get; init; }
         public string Status { get; set; } = "";
+    }
+
+    private sealed class JournalStream
+    {
+        public string Name { get; init; } = "";
+        public long Length { get; init; }
+        public string Sha256 { get; init; } = "";
     }
 }

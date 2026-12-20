@@ -78,6 +78,21 @@ internal static class EnvironmentRestoreChecks
             var uncaptured = manifest with { Applications = [new(app, [], []) { EntryPoints = [new("Absent", "missing.exe")] }] };
             Throws(() => WindowsIntegration.CreatePlan(uncaptured, mapping));
         });
+        tests.Run("Windows integration: safe uninstall metadata and App Paths entry metadata survive the backup plan", () =>
+        {
+            List<RegistryValueData> metadata = [new RegistryValueData("Comments", "String", JsonSerializer.Serialize("源软件说明")),
+                new RegistryValueData("URLInfoAbout", "String", JsonSerializer.Serialize("https://example.invalid/tool"))];
+            var enriched = manifest with
+            {
+                Applications = [new(app with { RegistrationValues = metadata }, [], [])
+                { EntryPoints = [new("App Paths entry", "tool.exe", "", "")] }]
+            };
+            var mapping = EnvironmentRestorePlanner.CreatePlan(enriched, extraction, [], paths).Mappings;
+            var plan = WindowsIntegration.CreatePlan(enriched, mapping).Single();
+            Require(plan.RegistrationValues.Count == 2 && plan.RegistrationValues[0].Name == "Comments" &&
+                plan.Shortcuts.Single().Target == Path.Combine(mapping[0].TargetPath, "tool.exe"),
+                "安全登记元数据或 App Paths 程序入口没有进入恢复计划。");
+        });
         await tests.RunAsync("Windows integration: a changed existing shortcut fails retry instead of reporting preserved success", async () =>
         {
             var directory = fixture.DirectoryFor("environment", "integration-retry");

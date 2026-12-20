@@ -5,7 +5,7 @@ Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0 || args[0] is "--help" or "-h")
 {
     var version = typeof(BackupEngine).Assembly.GetName().Version?.ToString(3) ?? "0.3.1";
-    Console.WriteLine($"栖迁 Arca {version} · 软件迁移与数据保全\n用法：Arca.Cli scan|demo [--output 路径.json]\n      Arca.Cli rules\n      Arca.Cli backup 计划.json --to 新包.arca --closed [--encrypt]\n      Arca.Cli verify 包.arca [--ask-password]\n      Arca.Cli restore 包.arca --to 恢复目录 --closed [--ask-password] [--replace] [--map-user]\nscan 导出计划清单；backup 创建含数据的备份；verify 校验；restore 按映射恢复。\n--closed 表示相关软件已关闭。Ctrl+C 取消。密码仅在交互控制台输入，不写入参数或日志。");
+    Console.WriteLine($"栖迁 Arca {version} · 软件迁移与数据保全\n用法：Arca.Cli scan|demo [--output 路径.json]\n      Arca.Cli rules\n      Arca.Cli backup 计划.json --to 新包.arca --closed [--encrypt]\n      Arca.Cli verify 包.arca [--ask-password]\n      Arca.Cli restore 包.arca --to 恢复目录 --closed [--ask-password] [--replace] [--map-user]\n      Arca.Cli rollback 恢复目录\\restore-journal.json\nscan 导出计划清单；backup 创建含数据的备份；verify 校验；restore 按映射恢复；rollback 安全撤销一轮恢复。\n--closed 表示相关软件已关闭。Ctrl+C 取消。密码仅在交互控制台输入，不写入参数或日志。");
     return 0;
 }
 if (args[0] is "backup" or "restore" or "verify") return await TransferCommands.RunAsync(args);

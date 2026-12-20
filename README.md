@@ -6,7 +6,7 @@
 
 **v0.3 已从计划预览进入真实备份与恢复：保存所选文件、目录和注册表数据，校验后恢复到可审阅的目标位置，并在覆盖前保存目标旧内容。** “已发现范围备份完成”表示该范围内记录的内容已保存并校验，不表示软件的全部外部数据已找到，或已在另一台电脑验证可用。
 
-首个公开正式版为 **v1.0.0**：重试恢复会核对已有开始菜单和程序登记，避免把半成品当作成功；开始菜单、程序列表和 App Paths 分别报告结果。完整恢复报告支持查看、复制和保存，错误优先显示；修改覆盖方式或入口选项后需要重新确认。原生 Windows MSI 向导补全修复事件，同时保留便携 ZIP、单个 `.arca` 备份及资料提取模式。真实软件恢复仍需核对资料、设置和官方安装依赖。
+当前版本为 **v1.1.0**：备份会保存开始菜单、桌面快捷方式和 App Paths 入口，并记录安全的程序列表显示元数据。恢复创建程序列表后会回读目标注册表逐项核对，错误会明确显示具体字段。恢复报告支持安全撤销本次恢复，用户修改过的目标会保留并报告冲突。开始菜单、程序列表和 App Paths 分别报告结果。完整恢复报告支持查看、复制和保存，修改覆盖方式或入口选项后需要重新确认。原生 Windows MSI 向导保留，单个 `.arca` 备份及资料提取模式继续可用。真实软件恢复仍需核对资料、设置和官方安装依赖。
 
 包含 v0.3.1 的完整性修复：保留单文件原名与扩展名，复查备份结束前的源文件变化，拒绝重复源标识和冲突目标元数据，保留已有目录属性及手动恢复路径，并隔离旧操作的进度消息。非命名流卷的兼容分支会核对卷能力后处理；实际 FAT32/exFAT 整体迁移仍待独立卷验证。
 
@@ -19,18 +19,20 @@
 - 使用最大 4 MiB 分块、块与完整内容的 SHA-256 校验；可用密码加密内容和整个清单。
 - 恢复前验证备份及所有目标映射；软件恢复模式按名称、发布者、版本和视图匹配安装位置，歧义需要选择目录；AppData、Documents 与软件专属 ProgramData 映射到目标系统。
 - 按已捕获的 EXE 重建开始菜单，并可创建标记为“由栖迁恢复”的当前用户程序记录与 App Paths，保留已有入口；登记不替代 MSI、COM、驱动及服务部署。
+- 备份保存开始菜单、桌面和 App Paths 入口，以及卸载登记中的安全显示字段。不会复制卸载命令、MSI 产品码、服务、驱动或 COM 注册。
+- 恢复程序登记后逐项读取目标注册表验证。恢复日志支持“撤销本次恢复”，回滚前会检查目标内容是否仍保持本次写入状态。
 - 默认保留目标同名文件，相同文件与命名流校验后保留，不同内容记为冲突。覆盖前保存旧副本与日志。软件恢复模式默认恢复允许的应用用户注册表；HKLM 仍需明确允许，提取模式默认导出 JSON。
 
 扫描范围不等于整台电脑：完整商店应用、其他用户的软件、所有便携软件及配置里引用的外部工程、素材、数据库尚未自动穷尽。22 条规则均是 `discovery-only`，范围和官方依据见[软件支持清单](docs/software-support.md)。
 
 ## 使用桌面程序
 
-从 [GitHub Releases](https://github.com/MomentumWS/Arca/releases/tag/v1.0.0) 下载 `Arca-1.0.0-win-x64-Setup.msi`，按原生 Windows 安装向导选择目录并安装。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Arca`，提供开始菜单入口和 Windows 程序列表中的修复、卸载；同一产品的新版安装包支持升级。安装当前用户的 Arca 与恢复目标软件所需的管理员权限分别处理。
+从 [GitHub Releases](https://github.com/MomentumWS/Arca/releases/tag/v1.1.0) 下载 `Arca-1.1.0-win-x64-Setup.msi`，按原生 Windows 安装向导选择目录并安装。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Arca`，提供开始菜单入口和 Windows 程序列表中的修复、卸载；同一产品的新版安装包支持升级。安装当前用户的 Arca 与恢复目标软件所需的管理员权限分别处理。
 
-同一发行页提供便携版 `Arca-1.0.0-win-x64.zip`，解压后运行根目录的 `Arca.exe`，请保留完整发行目录。安装版和便携版均自带 .NET 10.0.13，目标电脑无需安装 Visual Studio 或 .NET。操作系统、权限和被迁移软件自身的依赖条件仍需满足。旧的 `AppPort-win-x64/AppPort.exe` 是历史版本。
+同一发行页提供便携版 `Arca-1.1.0-win-x64.zip`，解压后运行根目录的 `Arca.exe`，请保留完整发行目录。安装版和便携版均自带 .NET 10.0.13，目标电脑无需安装 Visual Studio 或 .NET。操作系统、权限和被迁移软件自身的依赖条件仍需满足。旧的 `AppPort-win-x64/AppPort.exe` 是历史版本。
 
 ```text
-Arca-1.0.0-win-x64/
+Arca-1.1.0-win-x64/
   Arca.exe             桌面入口
   Arca.Cli.exe         命令行入口
   README.md
@@ -82,13 +84,13 @@ dotnet run --project src/AppPort.Cli -- restore E:\Arca\Workstation.arca --to D:
 
 备份包不使用旧电脑的 DPAPI 密钥加密，因此可以凭备份密码在另一台电脑读取；源软件本来采用的机器或账号加密仍可能无法使用。允许掉登录不等于这些加密内容可解密，聊天记录、浏览器密码等需要各软件专门导出与验证。
 
-当前未实现 VSS、数据库在线一致性备份、自动安装、驱动/服务迁移、通用配置内部路径重写、续传或一键撤销恢复。回滚副本是保全材料，不是系统级还原点。取消或故障可能留下部分已恢复内容和日志，工具不会自动删除它们。
+当前未实现 VSS、数据库在线一致性备份、自动安装、驱动/服务迁移、通用配置内部路径重写和续传。回滚功能针对 Arca 本次恢复日志中记录的文件与应用注册表，不能作为系统级还原点。取消或故障可能留下部分已恢复内容和日志，工具不会自动删除它们。
 
 未加密计划会包含软件、用户名路径和关联元数据；未加密备份还包含实际配置和数据。加密包仍会暴露包大小、对象数量与对象哈希等结构信息。详情见[备份格式与恢复边界](docs/backup-format.md)。
 
 ## 开发与检查
 
-v1.0.0 的完整源码及构建、打包脚本见[版本标签](https://github.com/MomentumWS/Arca/tree/v1.0.0)。随安装包和便携版提供的 .NET 运行时依各自许可证分发，声明见 `licenses/`。
+v1.1.0 的完整源码及构建、打包脚本见[版本标签](https://github.com/MomentumWS/Arca/tree/v1.1.0)。随安装包和便携版提供的 .NET 运行时依各自许可证分发，声明见 `licenses/`。
 
 开发环境为 Windows、.NET 10 SDK、Visual Studio 2026 的“.NET 桌面开发”工作负载。打开 `AppPort.slnx`，将 `AppPort.Desktop` 设为启动项目，或执行：
 
@@ -103,7 +105,7 @@ dotnet publish src/AppPort.Desktop/AppPort.Desktop.csproj -c Release -r win-x64 
 dotnet publish src/AppPort.Cli/AppPort.Cli.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
 
 pwsh -File tools/Package-Arca.ps1
-pwsh -File tools/Test-ArcaDeployment.ps1 -ReleaseDirectory artifacts/releases/Arca-1.0.0-win-x64
+pwsh -File tools/Test-ArcaDeployment.ps1 -ReleaseDirectory artifacts/releases/Arca-1.1.0-win-x64
 ```
 
 发布时把桌面和 CLI 输出到同一原始目录；打包脚本按依赖清单复制应用文件到 `app/`，通过 SDK 的 HostWriter 生成指向应用子目录的根入口，核对七种尺寸图标并逐文件核对 ZIP。打包需要 Windows .NET SDK（含匹配的 apphost pack）、Python 和 PowerShell 7，用户运行不需要这些开发工具。可执行根目录的 `Arca.exe --check-installation` 进行不显示窗口、不扫描本机的 WPF/图标/规则自检；部署检查另在独立工作目录执行根 CLI 的规则、中文空格相对路径和备份恢复检查。

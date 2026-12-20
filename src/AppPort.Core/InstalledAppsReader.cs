@@ -39,6 +39,7 @@ public static class InstalledAppsReader
                             name = originalName;
                         var location = CleanInstallPath(ReadText(entry, "InstallLocation"));
                         var displayIcon = ReadText(entry, "DisplayIcon");
+                        var registrationValues = CaptureSafeRegistrationValues(entry);
                         // DisplayIcon is only metadata. Never execute uninstall strings or application code.
                         if (location.Length == 0)
                             location = InstallDirectoryFromIcon(displayIcon);
@@ -51,7 +52,8 @@ public static class InstalledAppsReader
                             InstallLocation = location,
                             DisplayIcon = displayIcon,
                             Source = $@"{hiveLabel}\{UninstallKey}\{key}",
-                            RegistryView = view.ToString()
+                            RegistryView = view.ToString(),
+                            RegistrationValues = registrationValues
                         });
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
@@ -76,6 +78,26 @@ public static class InstalledAppsReader
 
     private static string ReadText(RegistryKey key, string name) =>
         (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "").Trim();
+
+    private static List<RegistryValueData> CaptureSafeRegistrationValues(RegistryKey key)
+    {
+        var names = new[] { "Comments", "URLInfoAbout", "HelpLink", "Readme", "Contact", "InstallDate", "Language", "EstimatedSize" };
+        var values = new List<RegistryValueData>();
+        foreach (var name in names)
+        {
+            try
+            {
+                if (!key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+                var kind = key.GetValueKind(name);
+                var value = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (value is null || kind is not (RegistryValueKind.String or RegistryValueKind.ExpandString or RegistryValueKind.DWord or RegistryValueKind.QWord)) continue;
+                values.Add(new(name, kind.ToString(), System.Text.Json.JsonSerializer.Serialize(value, value.GetType())));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+            { }
+        }
+        return values;
+    }
 
     private static string CleanInstallPath(string value)
     {
