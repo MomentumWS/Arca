@@ -194,6 +194,17 @@ public static class RegistryDataStore
         }
     }
 
+    public static void DeleteBranch(string targetRoot, string view, bool allowMachineRegistry,
+        CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        ValidatePath(targetRoot, allowMachineRegistry);
+        var (hive, subKey) = ParseRoot(targetRoot);
+        var registryView = ParseView(view);
+        using var baseKey = RegistryKey.OpenBaseKey(hive, registryView);
+        baseKey.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
+    }
+
     public static void ValidatePath(string path, bool allowMachineRegistry = false)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0') || path.Contains('/') ||

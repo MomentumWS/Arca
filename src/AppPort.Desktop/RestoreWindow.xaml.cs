@@ -384,10 +384,17 @@ public partial class RestoreWindow : Window
         {
             var menus = result.Issues.Count(issue => issue.Code == "StartMenuReady");
             var registrations = result.Issues.Count(issue => issue.Code is "ApplicationRegistrationCreated" or "InstalledRegistrationKept");
+            var registrationVerified = result.Issues.Count(issue => issue.Code == "ApplicationRegistrationVerified");
             var appPaths = result.Issues.Count(issue => issue.Code is "AppPathCreated" or "AppPathKept");
+            var appPathsVerified = result.Issues.Count(issue => issue.Code == "AppPathVerified");
+            var registryVerified = result.Issues.Count(issue => issue.Code == "RegistryRestoreVerified");
             output.AppendLine("开始菜单：" + (CreateStartMenu.IsChecked == true ? $"{menus} 个软件的入口已处理" : "未选择") +
                 "；程序列表：" + (RegisterApplications.IsChecked == true ? $"{registrations} 个软件已登记或保留现有登记" : "未选择") + "。");
             if (RegisterApplications.IsChecked == true) output.AppendLine($"App Paths：{appPaths} 个程序入口已登记或核对保留。");
+            if (RegisterApplications.IsChecked == true && (registrationVerified > 0 || appPathsVerified > 0))
+                output.AppendLine($"写入后核对：程序列表 {registrationVerified} 项 · App Paths {appPathsVerified} 项。");
+            if (RestoreApplicationRegistry.IsChecked == true && registryVerified > 0)
+                output.AppendLine($"注册表写入后核对：{registryVerified} 个应用设置分支。");
         }
         output.AppendLine(string.IsNullOrWhiteSpace(result.JournalPath) ? "尚未创建恢复日志；可保存本报告查看写入前检查结果。" : $"日志：{result.JournalPath}");
         var errors = result.Issues.Where(issue => issue.Level == TransferIssueLevel.Error).ToList();

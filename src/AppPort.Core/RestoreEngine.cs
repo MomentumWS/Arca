@@ -155,6 +155,8 @@ public sealed class RestoreEngine
                             request.AllowMachineRegistry, cancellationToken);
                         RegistryDataStore.VerifyApplied(registry.Snapshot, registry.Mapping.TargetPath, registry.Root.Source.RegistryView,
                             request.AllowMachineRegistry, cancellationToken);
+                        issues.Add(new("RegistryRestoreVerified", registry.Mapping.TargetPath,
+                            "已回读应用注册表设置，键和值的类型与数据均与恢复目标一致。", TransferIssueLevel.Information));
                         var appliedPath = Path.Combine(runDirectory, "registry-applied-" + InstalledAppsReader.StableId(registry.Root.Id) + ".json");
                         var applied = RegistryDataStore.Capture(registry.Mapping.TargetPath, registry.Root.Source.RegistryView, cancellationToken);
                         await SaveJsonAsync(appliedPath, applied, cancellationToken);

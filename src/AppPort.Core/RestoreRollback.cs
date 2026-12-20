@@ -85,16 +85,21 @@ public static class RestoreRollback
 
     private static void RollbackRegistry(RollbackEntry entry, string journalDirectory, CancellationToken token)
     {
-        if (!entry.PreviousExisted) throw new RollbackConflictException("本次恢复创建了新的注册表分支。为避免删除用户后来创建的设置，此版本保留该分支，需手动核对后处理。");
-        if (string.IsNullOrWhiteSpace(entry.PreviousCopy) || string.IsNullOrWhiteSpace(entry.AppliedCopy) ||
-            !File.Exists(entry.PreviousCopy) || !File.Exists(entry.AppliedCopy))
+        if (string.IsNullOrWhiteSpace(entry.AppliedCopy) || !File.Exists(entry.AppliedCopy))
             throw new IOException("注册表前后快照不完整，无法安全回滚。");
-        ValidateOwnedArtifact(entry.PreviousCopy, journalDirectory);
         ValidateOwnedArtifact(entry.AppliedCopy, journalDirectory);
         var applied = JsonSerializer.Deserialize<RegistrySnapshot>(File.ReadAllText(entry.AppliedCopy), RuleCatalog.JsonOptions)
             ?? throw new InvalidDataException("恢复后的注册表快照无效。");
         var current = RegistryDataStore.Capture(entry.Target, entry.RegistryView ?? "", token);
         if (!Equivalent(current, applied)) throw new RollbackConflictException("目标注册表已被修改，保留当前设置。");
+        if (!entry.PreviousExisted)
+        {
+            RegistryDataStore.DeleteBranch(entry.Target, entry.RegistryView ?? "", entry.Target.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase), token);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(entry.PreviousCopy) || !File.Exists(entry.PreviousCopy))
+            throw new IOException("覆盖前注册表快照不存在，无法恢复原设置。");
+        ValidateOwnedArtifact(entry.PreviousCopy, journalDirectory);
         var previous = JsonSerializer.Deserialize<RegistrySnapshot>(File.ReadAllText(entry.PreviousCopy), RuleCatalog.JsonOptions)
             ?? throw new InvalidDataException("覆盖前注册表快照无效。");
         RegistryDataStore.Apply(previous, entry.Target, entry.RegistryView ?? "", allowMachineRegistry: false, token);

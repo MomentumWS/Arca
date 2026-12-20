@@ -245,7 +245,13 @@ public static class WindowsIntegration
                                 catch (Exception exception) when (exception is ArgumentException or InvalidDataException or FormatException or OverflowException)
                                 { issues.Add(new("RegistrationMetadataSkipped", "HKCU\\" + application.RegistrationKey + "\\" + value.Name, "源登记的显示元数据无法安全恢复：" + exception.Message, TransferIssueLevel.Information)); }
                             }
-                            key.Flush(); operation.Status = "Created"; await Save();
+                            key.Flush();
+                            var registrationProblem = ExistingRegistrationProblem(application,
+                                name => key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
+                            if (registrationProblem is not null) throw new IOException("程序列表写入后校验失败：" + registrationProblem);
+                            issues.Add(new("ApplicationRegistrationVerified", @"HKCU\" + application.RegistrationKey,
+                                "已回读程序列表登记，安装位置、图标、版本和维护字段均与恢复目标一致。", TransferIssueLevel.Information));
+                            operation.Status = "Created"; await Save();
                             issues.Add(new("ApplicationRegistrationCreated", @"HKCU\" + application.RegistrationKey,
                                 $"已将“{application.Name}”登记到当前用户的 Windows 程序列表；可刷新“程序和功能”查看。维护与卸载仍需匹配版本的官方安装器。", TransferIssueLevel.Information));
                         }
@@ -277,7 +283,13 @@ public static class WindowsIntegration
                         }
                         var operation = new IntegrationOperation("HKCU", path, "Prepared"); journal.Add(operation); await Save();
                         using var key = root.CreateSubKey(path); key.SetValue("", shortcut.Target); key.SetValue("Path", Path.GetDirectoryName(shortcut.Target)!);
-                        key.Flush(); operation.Status = "Created"; await Save();
+                        key.Flush();
+                        var appPathProblem = ExistingAppPathProblem(shortcut,
+                            name => key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
+                        if (appPathProblem is not null) throw new IOException("App Paths 写入后校验失败：" + appPathProblem);
+                        issues.Add(new("AppPathVerified", @"HKCU\" + path,
+                            "已回读 App Paths 默认程序路径，入口与恢复后的 EXE 一致。", TransferIssueLevel.Information));
+                        operation.Status = "Created"; await Save();
                         issues.Add(new("AppPathCreated", @"HKCU\" + path,
                             $"已登记“{application.Name}”的 App Paths 程序入口，指向 {shortcut.Target}。", TransferIssueLevel.Information));
                     }
