@@ -45,7 +45,7 @@ internal static class Program
             catch (Exception ex) { log.AppendText("拒绝执行 / 验收失败：" + ex + "\r\n"); start.Content = "未通过 · 请查看实际原因"; }
             finally { busy = false; }
         };
-        log.Text = "流程：验证 VMware 与现有安装 → 校验可信 MSI 和内嵌文件 → 安装 0.5.2（若已提供）→ 升级/安装 0.5.3 → 移走测试安装文件后修复 → 卸载 → 检查自建资料仍保留。\r\n本工具不启动 Arca 主程序，不操作个人备份，不自动设置共享。\r\n";
+        log.Text = "流程：验证 VMware 与现有安装 → 校验可信 MSI 和内嵌文件 → 安装 1.1.0 → 移走测试安装文件后修复 → 卸载 → 检查自建资料仍保留。\r\n本工具不启动 Arca 主程序，不操作个人备份，不自动设置共享。\r\n";
         app.Run(window);
     }
 }
@@ -72,7 +72,7 @@ internal static class VmGuard
 internal sealed class Acceptance(Action<string> display)
 {
     internal const string UpgradeCode = "{CEB73FFE-649E-AEC1-EB4E-1F66D31C4132}";
-    private const string NewHash = "06D09F1B4F49E5FEE9535C743F67515F183742BCFD6AF51B82D95D443669F1E7";
+    private const string NewHash = "A919015E8DEC11856A202C6079287DE930B2F5A0F2E27F69AE88C270B23FC235";
     private const string OldHash = "84A65A0E593C197B0F2CFA4C05771C97601FB154BBAA78ADFB995A3409EEC5A8";
     private readonly List<string> lines = [];
     private readonly List<string> attempted = [];
@@ -100,7 +100,7 @@ internal sealed class Acceptance(Action<string> display)
         try
         {
             stage = "校验与准备 MSI";
-            var current = Package.Load(Path.Combine(AppContext.BaseDirectory, "packages", "Arca-0.5.3-win-x64-Setup.msi"), "0.5.3", NewHash, Path.Combine(root, "cache-new"), Log);
+            var current = Package.Load(Path.Combine(AppContext.BaseDirectory, "packages", "Arca-1.1.0-win-x64-Setup.msi"), "1.1.0", NewHash, Path.Combine(root, "cache-new"), Log);
             Package? previous = null;
             var oldPath = Path.Combine(AppContext.BaseDirectory, "packages", "Arca-0.5.2-win-x64-Setup.msi");
             if (File.Exists(oldPath)) previous = Package.Load(oldPath, "0.5.2", OldHash, Path.Combine(root, "cache-old"), Log);
@@ -111,13 +111,13 @@ internal sealed class Acceptance(Action<string> display)
                 VerifyInstalled(previous);
                 Pass("0.5.2 安装：文件、当前用户程序登记、安装目录与开始菜单均匹配。");
             }
-            stage = previous is null ? "安装 0.5.3" : "升级至 0.5.3"; attempted.Add(current.ProductCode);
+            stage = "安装 1.1.0"; attempted.Add(current.ProductCode);
             ExecuteMsi("install-new", ["/i", current.Path, "INSTALLDIR=" + install]);
             VerifyInstalled(current);
             var related = Native.Related(UpgradeCode);
             if (related.Count != 1 || related[0] != current.ProductCode) throw new InvalidDataException("升级后产品登记不唯一，或旧产品未移除。");
             if (previous is not null && Native.ProductInfo(previous.ProductCode, "ProductName") is not null) throw new InvalidDataException("旧版本产品仍登记。");
-            Pass(previous is null ? "0.5.3 安装及全部文件校验通过。" : "0.5.2 → 0.5.3 升级通过，旧产品已移除，全部新版本文件匹配。");
+            Pass("1.1.0 安装及全部文件校验通过。");
 
             stage = "修复测试";
             var sentinel = Path.Combine(install, "ArcaInstallerLab-user-data-" + Path.GetFileName(root) + ".txt");
