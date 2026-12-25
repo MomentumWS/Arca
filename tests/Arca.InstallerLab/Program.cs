@@ -147,12 +147,15 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
                 var oldPath = Path.Combine(packages, "Arca-0.5.2-win-x64-Setup.msi");
                 if (File.Exists(oldPath)) previous = Package.Load(oldPath, "0.5.2", OldHash, Path.Combine(root, "cache-old"), Log);
             }
+            var sentinel = Path.Combine(install, "ArcaInstallerLab-user-data-" + Path.GetFileName(root) + ".txt");
+            const string sentinelText = "Arca 自建资料保留测试：中文状态与数据。\r\n";
             if (previous is not null)
             {
                 stage = "安装 " + previous.Version;
                 attempted.Add(previous.ProductCode);
                 ExecuteMsi("install-old", "/i", previous.Path, selectFolder: true);
                 VerifyInstalled(previous);
+                File.WriteAllText(sentinel, sentinelText, new UTF8Encoding(false));
                 Pass($"{previous.Version} 安装：文件、当前用户程序登记、安装目录与开始菜单均匹配。");
             }
             stage = previous is null ? "安装 " + version : "升级至 " + version;
@@ -162,13 +165,16 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             VerifyInstalled(current);
             var related = Native.Related(UpgradeCode);
             if (related.Count != 1 || related[0] != current.ProductCode) throw new InvalidDataException("升级后产品登记不唯一，或旧产品未移除。");
-            if (previous is not null) VerifyRemoved(previous.ProductCode);
+            if (previous is not null)
+            {
+                VerifyRemoved(previous.ProductCode);
+                if (File.ReadAllText(sentinel) != sentinelText) throw new InvalidDataException("升级改变了自建资料。");
+                Pass($"从 {previous.Version} 升级后保留自选安装目录和自建资料，旧产品记录已清除。");
+            }
+            else File.WriteAllText(sentinel, sentinelText, new UTF8Encoding(false));
             Pass($"{version} 安装及全部 {current.Files.Count} 个文件校验通过。");
 
             stage = "修复测试";
-            var sentinel = Path.Combine(install, "ArcaInstallerLab-user-data-" + Path.GetFileName(root) + ".txt");
-            const string sentinelText = "Arca 自建资料保留测试：中文状态与数据。\r\n";
-            File.WriteAllText(sentinel, sentinelText, new UTF8Encoding(false));
             var target = current.Files.Single(f => f.Relative == @"app\Arca.dll");
             var original = Path.Combine(install, target.Relative);
             if (Hash(original) != target.Sha256) throw new InvalidDataException("修复样本与可信 MSI 不符。");
@@ -179,6 +185,19 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             VerifyInstalled(current);
             if (File.ReadAllText(sentinel) != sentinelText) throw new InvalidDataException("修复改变了自建资料。");
             Pass("原生 MSI 修复通过：移走的 Arca.dll 已恢复，全部文件哈希及自建资料正确。");
+
+            if (hostedScenario is not null)
+            {
+                stage = "安装后启动自检";
+                var info = new ProcessStartInfo(Path.Combine(install, "Arca.exe"), "--check-installation")
+                {
+                    UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root
+                };
+                using var app = Process.Start(info) ?? throw new IOException("无法启动本次安装的程序。");
+                if (!app.WaitForExit(TimeSpan.FromMinutes(1)) || app.ExitCode != 0)
+                    throw new IOException("本次安装的程序启动自检未完成或未通过。");
+                Pass("从含空格的安装目录启动修复后的 Arca，WPF、图标与软件规则自检通过。");
+            }
 
             stage = "卸载测试";
             AssertOwnedProduct(current.ProductCode);
