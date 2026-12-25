@@ -1,0 +1,73 @@
+name: Windows release
+run-name: Windows x64 · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the solution
+        run: |
+          dotnet --version
+          dotnet build AppPort.slnx -c Release
+      - name: Check inventory and transfer
+        run: |
+          dotnet run --project tests/AppPort.Checks -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/Arca.Transfer.Checks -c Release --no-build
+      - name: Check WPF and render demo screens
+        if: ${{ !cancelled() }}
+        run: dotnet run --project tests/AppPort.Desktop.Checks -c Release --no-build -- artifacts/ui
+      - name: Collect demo screens
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-preview
+          path: |
+            artifacts/ui/*.png
+            artifacts/ui-environment/*.png
+            artifacts/ui-restore-report/*.png
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Package desktop and CLI
+        run: |
+          foreach ($project in @('AppPort.Desktop', 'AppPort.Cli')) {
+            dotnet publish "src/$project/$project.csproj" -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ./tools/Package-Arca.ps1
+      - name: Check the packaged applications
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          $directory = Join-Path $PWD "artifacts/releases/Arca-$version-win-x64"
+          ./tools/Test-ArcaDeployment.ps1 -ReleaseDirectory $directory
+          ./tools/Test-ArcaCli.ps1 -CliExecutable (Join-Path $directory 'Arca.Cli.exe') -SkipBuild
+      - name: Build MSI and verify its embedded files
+        run: ./tools/Build-ArcaInstaller.ps1
+      - name: Export verified release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: |
+            artifacts/releases/*.msi
+            artifacts/releases/*.zip
+            artifacts/releases/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
