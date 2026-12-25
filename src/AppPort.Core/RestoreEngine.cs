@@ -483,7 +483,7 @@ public sealed class RestoreEngine
         }
     }
 
-    private static async Task CopyPreviousFileAsync(string source, string destination, CancellationToken token)
+    internal static async Task CopyPreviousFileAsync(string source, string destination, CancellationToken token)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var beforeTime = File.GetLastWriteTimeUtc(source);
@@ -539,7 +539,7 @@ public sealed class RestoreEngine
             throw new InvalidDataException("恢复路径不能使用 Windows 设备名。");
     }
 
-    private static void EnsureSafePath(string path, string bundleDirectory, bool ancestorOnly = false)
+    internal static void EnsureSafePath(string path, string? bundleDirectory, bool ancestorOnly = false)
     {
         if (!PathPolicy.IsLocalAbsolute(path) || path.Contains('\0')) throw new InvalidDataException("恢复目标必须是本机的完整路径。");
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -549,9 +549,12 @@ public sealed class RestoreEngine
             foreach (var component in full[Path.GetPathRoot(full)!.Length..].Split(['\\', '/'])) ValidateComponent(component);
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         if (windows.Length > 0 && PathPolicy.IsWithin(full, windows)) throw new InvalidDataException("恢复目标不能位于 Windows 系统目录。");
-        var bundle = Path.GetFullPath(bundleDirectory);
-        if (PathPolicy.IsWithin(full, bundle) || !ancestorOnly && PathPolicy.IsWithin(bundle, full))
-            throw new InvalidDataException("恢复目标不能与备份包重叠。");
+        if (bundleDirectory is not null)
+        {
+            var bundle = Path.GetFullPath(bundleDirectory);
+            if (PathPolicy.IsWithin(full, bundle) || !ancestorOnly && PathPolicy.IsWithin(bundle, full))
+                throw new InvalidDataException("恢复目标不能与备份包重叠。");
+        }
         if (!ancestorOnly)
             foreach (var special in new PathPolicy().Roots.Values)
                 if (full.Equals(special, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("请选择具体的软件目录，不能覆盖整个用户或系统已知目录。");

@@ -146,17 +146,41 @@ try {
     $journals = @(Get-ChildItem -LiteralPath (Join-Path $restoreRoot 'Arca-RestoreJournal') -Recurse -File -Filter 'restore-journal.json')
     Assert-Check ($journals.Count -eq 2) 'Each restore retains a separate journal'
     $foundRollback = $false
+    $replacementJournal = $null
     foreach ($journalFile in $journals) {
         $journal = Get-Content -LiteralPath $journalFile.FullName -Raw | ConvertFrom-Json
         foreach ($entry in $journal.entries) {
             if ($entry.target -eq $restoredConfig -and $entry.previousCopy) {
                 Assert-Owned $entry.previousCopy
                 if ((Test-Path -LiteralPath $entry.previousCopy -PathType Leaf) -and
-                    (Get-FileHash -LiteralPath $entry.previousCopy -Algorithm SHA256).Hash -eq $previousHash) { $foundRollback = $true }
+                    (Get-FileHash -LiteralPath $entry.previousCopy -Algorithm SHA256).Hash -eq $previousHash) { $foundRollback = $true; $replacementJournal = $journalFile.FullName }
             }
         }
     }
     Assert-Check $foundRollback 'Rollback copy preserves modified target configuration bytes'
+
+    Invoke-CheckedDotnet @($cliDll, 'rollback', $replacementJournal) 1 'CLI rollback requires --closed'
+    Assert-Check ((Get-FileHash -LiteralPath $restoredConfig).Hash -eq $sourceHashes['配置\设置.json']) 'Unconfirmed rollback keeps the restored file'
+
+    # Alter a separate, synthetic journal. A valid entry must not be applied before a bad record is detected.
+    $invalidRun = Join-Path (Join-Path $restoreRoot 'Arca-RestoreJournal') ('arca-restore-' + [Guid]::NewGuid().ToString('N'))
+    Assert-Owned $invalidRun
+    [void][IO.Directory]::CreateDirectory($invalidRun)
+    $invalidJournal = Join-Path $invalidRun 'restore-journal.json'
+    $otherJournal = ($journals | Where-Object { $_.FullName -ne $replacementJournal }).FullName
+    $invalid = Get-Content -LiteralPath $otherJournal -Raw | ConvertFrom-Json
+    $invalid.entries[0].target = $sourceConfig
+    [IO.File]::WriteAllText($invalidJournal, ($invalid | ConvertTo-Json -Depth 20), $utf8)
+    Invoke-CheckedDotnet @($cliDll, 'rollback', $invalidJournal, '--closed') 1 'CLI rejects target outside original extraction tree'
+    foreach ($relative in $sourceHashes.Keys) {
+        Assert-Check ((Get-FileHash -LiteralPath (Join-Path $dataTargetRoot $relative)).Hash -eq $sourceHashes[$relative]) ('Rejected journal changes no files: ' + $relative)
+    }
+
+    Invoke-CheckedDotnet @($cliDll, 'rollback', $replacementJournal, '--closed') 0 'CLI undo of replacement'
+    Assert-Check ((Get-FileHash -LiteralPath $restoredConfig).Hash -eq $previousHash) 'Undo restores the exact prior configuration bytes'
+    Invoke-CheckedDotnet @($cliDll, 'rollback', $otherJournal, '--closed') 2 'Earlier extraction skips a subsequently modified configuration'
+    Assert-Check ((Get-FileHash -LiteralPath $restoredConfig).Hash -eq $previousHash) 'Undo preserves the changed file'
+    Assert-Check (-not (Test-Path -LiteralPath (Join-Path $dataTargetRoot 'large.bin'))) 'Undo removes unchanged extracted files'
     foreach ($relative in $sourceHashes.Keys) {
         Assert-Check ((Get-FileHash -LiteralPath (Join-Path $source $relative) -Algorithm SHA256).Hash -eq $sourceHashes[$relative]) ('Source unchanged: ' + $relative)
     }

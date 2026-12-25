@@ -9,22 +9,36 @@ public sealed record RollbackResult(bool Completed, int FilesRolledBack, List<Tr
 /// <summary>Safely reverses file changes recorded by one Arca restore run.</summary>
 public static class RestoreRollback
 {
-    public static async Task<RollbackResult> RollbackAsync(string journalPath, CancellationToken cancellationToken = default)
+    public static Task<RollbackResult> RollbackAsync(string journalPath, CancellationToken cancellationToken = default) =>
+        RunAsync(journalPath, extractionOnly: false, cancellationToken);
+
+    /// <summary>CLI rollback is restricted to files beneath its original extraction directory.</summary>
+    public static Task<RollbackResult> RollbackExtractionAsync(string journalPath, CancellationToken cancellationToken = default) =>
+        RunAsync(journalPath, extractionOnly: true, cancellationToken);
+
+    private static async Task<RollbackResult> RunAsync(string journalPath, bool extractionOnly, CancellationToken cancellationToken)
     {
         journalPath = Path.GetFullPath(journalPath);
         if (!PathPolicy.IsLocalAbsolute(journalPath) || !Path.GetFileName(journalPath).Equals("restore-journal.json", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("请选择 Arca 恢复目录中的 restore-journal.json。", nameof(journalPath));
         if (!File.Exists(journalPath)) throw new FileNotFoundException("恢复日志不存在。", journalPath);
-        if ((File.GetAttributes(journalPath) & FileAttributes.ReparsePoint) != 0) throw new IOException("恢复日志位于链接位置，已停止回滚。");
+        RestoreEngine.EnsureSafePath(journalPath, bundleDirectory: null);
 
         var journal = JsonSerializer.Deserialize<RollbackJournal>(await File.ReadAllTextAsync(journalPath, cancellationToken), RuleCatalog.JsonOptions)
             ?? throw new InvalidDataException("恢复日志为空或格式无效。");
+        if (journal.Entries is null || journal.Entries.Any(entry => entry is null || string.IsNullOrWhiteSpace(entry.Kind) || string.IsNullOrWhiteSpace(entry.Status)))
+            throw new InvalidDataException("恢复日志的记录格式无效。");
+        if (extractionOnly) ValidateExtraction(journalPath, journal);
         var issues = new List<TransferIssue>();
         var rolledBack = 0;
         foreach (var entry in journal.Entries.AsEnumerable().Reverse())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!entry.Status.Equals("Applied", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!entry.Status.Equals("Applied", StringComparison.OrdinalIgnoreCase))
+            {
+                issues.Add(new("RollbackUnconfirmed", entry.Target, "恢复日志未确认这项写入是否完成，未改动目标，请手动核对。"));
+                continue;
+            }
             try
             {
                 if (entry.Kind.Equals("File", StringComparison.OrdinalIgnoreCase))
@@ -42,15 +56,53 @@ public static class RestoreRollback
             }
             catch (RollbackConflictException exception)
             { issues.Add(new("RollbackConflict", entry.Target, exception.Message)); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or SecurityException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or SecurityException or ArgumentException or JsonException)
             { issues.Add(new("RollbackFailed", entry.Target, $"{exception.GetType().Name}：{exception.Message}\n{exception.StackTrace}")); }
         }
 
         var completed = issues.All(issue => issue.Level != TransferIssueLevel.Error);
         var resultPath = Path.Combine(Path.GetDirectoryName(journalPath)!, "rollback-result.json");
         var result = new { Completed = completed, FilesRolledBack = rolledBack, FinishedAt = DateTimeOffset.Now, Issues = issues };
+        RestoreEngine.EnsureSafePath(resultPath, bundleDirectory: null);
         await RestoreEngine.SaveJsonAsync(resultPath, result, cancellationToken);
         return new(completed, rolledBack, issues, resultPath);
+    }
+
+    // Validate the entire CLI journal first, so an out-of-scope entry cannot cause a partial rollback.
+    private static void ValidateExtraction(string path, RollbackJournal journal)
+    {
+        var run = Directory.GetParent(path)!;
+        const string prefix = "arca-restore-";
+        if (run.Parent?.Name != "Arca-RestoreJournal" || run.Parent.Parent is not { } destination ||
+            !run.Name.StartsWith(prefix, StringComparison.Ordinal) || !Guid.TryParseExact(run.Name[prefix.Length..], "N", out _) ||
+            !BundleStore.SafeId(journal.BundleId))
+            throw new InvalidDataException("请选择原提取目录内的 Arca 命令行恢复日志。");
+        RestoreEngine.EnsureSafePath(destination.FullName, bundleDirectory: null);
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in journal.Entries)
+        {
+            if (entry.Kind != "File" || entry.Status is not ("Applied" or "Prepared") ||
+                !PathPolicy.IsLocalAbsolute(entry.Target) || !PathPolicy.IsWithin(entry.Target, destination.FullName) ||
+                PathPolicy.IsWithin(entry.Target, run.Parent.FullName) || !targets.Add(Path.GetFullPath(entry.Target)))
+                throw new InvalidDataException("命令行只能撤销本次提取目录内的文件，不能处理外部路径或注册表。");
+            var relative = Path.GetRelativePath(destination.FullName, entry.Target);
+            var parts = relative.Split(Path.DirectorySeparatorChar);
+            if (!BundleStore.SafeRelative(relative) || parts.Length < 3 || parts[0].Length < 10 ||
+                parts[0][^9] != '-' || !parts[0][^8..].All(char.IsAsciiHexDigit) ||
+                parts[1] is not ("Programs" or "Data" or "Registry") ||
+                entry.AppliedLength < 0 || !BundleStore.IsHash(entry.AppliedSha256) || entry.AppliedStreams is null ||
+                entry.AppliedStreams.Any(s => s is null || !AlternateDataStreams.IsValidName(s.Name) || s.Length < 0 || !BundleStore.IsHash(s.Sha256)) ||
+                entry.AppliedStreams.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entry.AppliedStreams.Count)
+                throw new InvalidDataException("日志中的目标或内容指纹与提取格式不匹配。");
+            ValidateTarget(entry.Target);
+            if (!entry.PreviousExisted) continue;
+            var copy = entry.PreviousCopy;
+            if (string.IsNullOrEmpty(copy) || !PathPolicy.IsLocalAbsolute(copy) ||
+                !string.Equals(Path.GetDirectoryName(Path.GetFullPath(copy)), Path.Combine(run.FullName, "files"), StringComparison.OrdinalIgnoreCase) ||
+                Path.GetExtension(copy) != ".previous" || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(copy), "N", out _))
+                throw new InvalidDataException("旧副本不属于本次提取日志。");
+            ValidateOwnedArtifact(copy, run.FullName);
+        }
     }
 
     private static async Task RollbackFileAsync(RollbackEntry entry, string journalDirectory, CancellationToken token)
@@ -66,19 +118,23 @@ public static class RestoreRollback
             if (string.IsNullOrWhiteSpace(entry.PreviousCopy) || !File.Exists(entry.PreviousCopy))
                 throw new IOException("覆盖前副本不存在，无法恢复原文件。");
             ValidateOwnedArtifact(entry.PreviousCopy, journalDirectory);
-            File.SetAttributes(entry.Target, FileAttributes.Normal);
-            // Removing the verified current file also removes its ADS cleanly. Recreate the
-            // previous file and then restore the previous streams from the snapshot copy.
-            File.Delete(entry.Target);
-            File.Copy(entry.PreviousCopy, entry.Target, false);
-            foreach (var stream in EnumeratePreviousStreams(entry.PreviousCopy))
-                await CopyFileAsync(entry.PreviousCopy + stream.Name, entry.Target + stream.Name, token);
+            // Finish the complete prior file (including named streams) beside the target before replacing it.
+            var staged = Path.Combine(Path.GetDirectoryName(entry.Target)!, ".arca-undo-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                await RestoreEngine.CopyPreviousFileAsync(entry.PreviousCopy, staged, token);
+                ValidateTarget(entry.Target);
+                if (!await MatchesAppliedAsync(entry, token))
+                    throw new RollbackConflictException("准备撤销期间目标已改变，已保留当前内容。");
+                token.ThrowIfCancellationRequested();
+                File.Move(staged, entry.Target, overwrite: true);
+            }
+            finally { if (File.Exists(staged)) File.Delete(staged); }
         }
         else
         {
-            var streams = AlternateDataStreams.Enumerate(entry.Target);
-            foreach (var stream in streams)
-                try { File.Delete(entry.Target + stream.Name); } catch (FileNotFoundException) { }
+            // Removing the file also removes its streams. A failed deletion must leave the streams intact.
+            token.ThrowIfCancellationRequested();
             File.Delete(entry.Target);
         }
     }
@@ -124,39 +180,25 @@ public static class RestoreRollback
         return true;
     }
 
-    private static List<RollbackStream> EnumeratePreviousStreams(string path) =>
-        AlternateDataStreams.Enumerate(path).Select(stream => new RollbackStream(stream.Name, stream.Length)).ToList();
-
-    private static async Task CopyFileAsync(string source, string target, CancellationToken token)
-    {
-        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
-        await using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
-        await input.CopyToAsync(output, token);
-        await output.FlushAsync(token);
-    }
-
     private static bool Equivalent(RegistrySnapshot first, RegistrySnapshot second) =>
         JsonSerializer.Serialize(first, RuleCatalog.JsonOptions) == JsonSerializer.Serialize(second, RuleCatalog.JsonOptions);
 
-    private static void ValidateTarget(string path)
-    {
-        if (!PathPolicy.IsLocalAbsolute(path) || path.Contains('\0')) throw new InvalidDataException("回滚目标路径无效。");
-        var full = Path.GetFullPath(path);
-        if (Path.GetPathRoot(full) == full || PathPolicy.IsWithin(full, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
-            throw new InvalidDataException("回滚目标不能是盘符根目录或 Windows 系统目录。");
-        if ((File.Exists(full) || Directory.Exists(full)) && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("回滚目标是链接位置，已停止操作。");
-    }
+    private static void ValidateTarget(string path) =>
+        RestoreEngine.EnsureSafePath(path, bundleDirectory: null);
 
     private static void ValidateOwnedArtifact(string path, string expectedParent)
     {
-        var full = Path.GetFullPath(path);
-        var parent = Path.GetFullPath(expectedParent);
-        if (!PathPolicy.IsWithin(full, parent) || (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+        if (!PathPolicy.IsLocalAbsolute(path) || !PathPolicy.IsWithin(path, expectedParent))
             throw new IOException("恢复副本路径不安全。");
+        RestoreEngine.EnsureSafePath(path, bundleDirectory: null);
+        if (!File.Exists(path)) throw new IOException("日志中的旧副本不存在。");
     }
 
-    private sealed class RollbackJournal { public List<RollbackEntry> Entries { get; init; } = []; }
+    private sealed class RollbackJournal
+    {
+        public string BundleId { get; init; } = "";
+        public List<RollbackEntry> Entries { get; init; } = [];
+    }
     private sealed class RollbackEntry
     {
         public string Kind { get; init; } = "";

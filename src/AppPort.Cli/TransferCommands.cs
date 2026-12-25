@@ -27,7 +27,7 @@ internal static class TransferCommands
                 "backup" => ["--closed", "--encrypt"],
                 "verify" => ["--ask-password"],
                 "restore" => ["--closed", "--ask-password", "--replace", "--map-user"],
-                "rollback" => [],
+                "rollback" => ["--closed"],
                 _ => throw new ArgumentException("未知操作。")
             };
             if (flags.Except(allowed).Any() || command == "verify" && target is not null)
@@ -58,8 +58,9 @@ internal static class TransferCommands
             if (command == "rollback")
             {
                 if (target is not null) throw new ArgumentException("回滚不接受 --to 参数。");
-                var rollback = await RestoreRollback.RollbackAsync(source, cancellation.Token);
-                Console.WriteLine($"{(rollback.Completed ? "本次恢复已撤销" : "撤销有待处理事项")}，已回滚 {rollback.FilesRolledBack:N0} 个项目。\n结果：{rollback.JournalPath}");
+                if (!flags.Contains("--closed")) throw new ArgumentException("请先关闭相关软件，确认使用本机原始提取日志，再加 --closed 撤销。");
+                var rollback = await RestoreRollback.RollbackExtractionAsync(source, cancellation.Token);
+                Console.WriteLine($"{(rollback.Completed ? "本次提取的文件已撤销" : "撤销有待处理事项")}，已回滚 {rollback.FilesRolledBack:N0} 个项目。\n结果：{rollback.JournalPath}");
                 foreach (var issue in rollback.Issues) Console.Error.WriteLine($"[{issue.Code}] {issue.Path}：{issue.Message}");
                 return rollback.Completed ? 0 : 2;
             }
