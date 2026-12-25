@@ -247,6 +247,56 @@ await tests.RunAsync("Restore: explicit isolated HKCU mapping applies typed sett
     CompareRegistry(registrySnapshot!, RegistryDataStore.Capture(fixture.RegistryPath("EngineRestore"), registryView));
     var fileRoot = completedManifest.Roots.Single(root => root.Source.Kind == AssociationKind.Directory);
     CompareFiles(data, mappings.Single(mapping => mapping.RootId == fileRoot.Id).TargetPath, adsSupported);
+    var undo = await RestoreRollback.RollbackAsync(result.JournalPath);
+    Require(undo.Completed && RegistryDataStore.IsMissing(RegistryDataStore.Capture(fixture.RegistryPath("EngineRestore"), registryView)),
+        "撤销后本次创建的键仍然存在：" + Codes(undo.Issues));
+});
+
+await tests.RunAsync("Rollback: restore prior HKCU values and remove only additions from the merge", async () =>
+{
+    if (!registryAvailable) throw new CheckSkippedException("无法创建 HKCU 测试设置。");
+    using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, nativeView);
+    foreach (var edited in new[] { false, true })
+    {
+        var name = edited ? "UndoEdited" : "UndoExisting";
+        var path = fixture.RegistryPath(name);
+        using (var original = hive.CreateSubKey(fixture.RegistrySubKey(name)))
+        {
+            original.SetValue("", "原始默认值");
+            original.SetValue("KeepExtra", 72, RegistryValueKind.DWord);
+            original.SetValue("Dword", "原来是字符串");
+            using var child = original.CreateSubKey("中文设置");
+            child.SetValue("保留", "已有子项");
+            using var empty = original.CreateSubKey("原有空键");
+        }
+        var before = RegistryDataStore.Capture(path, registryView);
+        var root = completedManifest!.Roots.Single(item => item.Source.Kind == AssociationKind.Registry);
+        var mappings = RestorePlanner.CreateMappings(completedManifest, fixture.PathFor(name + "-files"))
+            .Select(mapping => mapping.RootId == root.Id ? new RestoreMapping(root.Id, path, true) : mapping).ToList();
+        var restored = await new RestoreEngine().RestoreAsync(Request(bundlePath, mappings, fixture.PathFor(name + "-journal"))
+            with { ConflictPolicy = RestoreConflictPolicy.ReplaceWithRollback });
+        Require(restored.Completed, "合并恢复失败：" + Codes(restored.Issues));
+        var merged = RegistryDataStore.Capture(path, registryView);
+        CompareRegistry(registrySnapshot!, merged);
+        Require(merged.Keys.Any(k => k.RelativePath == "原有空键"), "合并时丢失了原有空键。");
+        if (edited)
+        {
+            using (var user = hive.OpenSubKey(fixture.RegistrySubKey(name), writable: true)!)
+                user.SetValue("AfterRestore", "用户后续修改");
+            var changed = RegistryDataStore.Capture(path, registryView);
+            var conflict = await RestoreRollback.RollbackAsync(restored.JournalPath);
+            Require(!conflict.Completed && conflict.Issues.Any(i => i.Code == "RollbackConflict") &&
+                RegistryDataStore.SameState(changed, RegistryDataStore.Capture(path, registryView)),
+                "变更后的用户设置没有完整保留。");
+            continue;
+        }
+        var undo = await RestoreRollback.RollbackAsync(restored.JournalPath);
+        Require(undo.Completed, "撤销合并失败：" + Codes(undo.Issues));
+        var after = RegistryDataStore.Capture(path, registryView);
+        CompareRegistry(before, after);
+        Require(after.Keys.Count == before.Keys.Count &&
+            after.Keys.Sum(k => k.Values.Count) == before.Keys.Sum(k => k.Values.Count), "撤销后仍有本次新增的值或子键。");
+    }
 });
 
 await tests.RunAsync("Restore: wrong passwords fail before creating target or journal paths", async () =>

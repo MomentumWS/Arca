@@ -702,10 +702,11 @@ public partial class RestoreWindow : Window
             "已修改的内容会保留。开始菜单、程序列表和 App Paths 登记仍会保留。\n\n确定撤销本次文件和设置更改吗？";
         if (MessageBox.Show(this, message, "撤销文件与设置", MessageBoxButton.YesNo,
             MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var allowMachineRegistry = WriteMachineSettings;
         var token = StartOperation("停止撤销");
         try
         {
-            var result = await Task.Run(() => RestoreRollback.RollbackAsync(journalPath, token), token);
+            var result = await Task.Run(() => RestoreRollback.RollbackAsync(journalPath, token, allowMachineRegistry), token);
             var output = new StringBuilder(result.Completed ? "已处理本次文件和设置撤销。" : "撤销未完全完成，请处理下列问题。");
             output.AppendLine().AppendLine($"已回滚 {result.FilesRolledBack:N0} 个项目");
             output.AppendLine($"原恢复日志：{journalPath}");

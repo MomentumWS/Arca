@@ -146,19 +146,24 @@ public sealed class RestoreEngine
                         var journalEntry = new JournalEntry
                         {
                             Kind = "Registry", Target = registry.Mapping.TargetPath, PreviousCopy = backupPath,
-                            PreviousExisted = !previous.Issues.Any(issue => issue.Code == "RegistryMissing"),
+                            PreviousExisted = !RegistryDataStore.IsMissing(previous),
                             Status = "Prepared", RegistryView = registry.Root.Source.RegistryView
                         };
                         journal.Entries.Add(journalEntry);
                         await SaveJournalAsync(journalPath, journal, CancellationToken.None);
+                        var beforeWrite = RegistryDataStore.Capture(registry.Mapping.TargetPath, registry.Root.Source.RegistryView, cancellationToken);
+                        if (!RegistryDataStore.SameState(previous, beforeWrite))
+                            throw new IOException("预检后目标注册表已改变，未写入此位置。请关闭相关软件并重新核对。");
                         RegistryDataStore.Apply(registry.Snapshot, registry.Mapping.TargetPath, registry.Root.Source.RegistryView,
                             request.AllowMachineRegistry, cancellationToken);
-                        RegistryDataStore.VerifyApplied(registry.Snapshot, registry.Mapping.TargetPath, registry.Root.Source.RegistryView,
+                        var readBack = RegistryDataStore.ReadVerified(registry.Snapshot, registry.Mapping.TargetPath, registry.Root.Source.RegistryView,
                             request.AllowMachineRegistry, cancellationToken);
+                        var applied = RegistryDataStore.ExpectedMerge(previous, registry.Snapshot);
+                        if (!RegistryDataStore.SameState(applied, readBack))
+                            throw new IOException("写入后注册表与预计合并结果不符，请检查是否有其他程序正在修改设置。");
                         issues.Add(new("RegistryRestoreVerified", registry.Mapping.TargetPath,
                             "已回读应用注册表设置，键和值的类型与数据均与恢复目标一致。", TransferIssueLevel.Information));
                         var appliedPath = Path.Combine(runDirectory, "registry-applied-" + InstalledAppsReader.StableId(registry.Root.Id) + ".json");
-                        var applied = RegistryDataStore.Capture(registry.Mapping.TargetPath, registry.Root.Source.RegistryView, cancellationToken);
                         await SaveJsonAsync(appliedPath, applied, cancellationToken);
                         journalEntry.AppliedCopy = appliedPath;
                         journalEntry.Status = "Applied";
@@ -369,10 +374,7 @@ public sealed class RestoreEngine
                 }
                 RegistryDataStore.ValidateSnapshot(snapshot, mapping.TargetPath, root.Source.RegistryView, request.AllowMachineRegistry);
                 previous = RegistryDataStore.Capture(mapping.TargetPath, root.Source.RegistryView, token);
-                var absentRoot = previous.Keys.Count == 0 && previous.Issues.Count == 1 &&
-                    previous.Issues[0].Code == "RegistryMissing" &&
-                    previous.Issues[0].Path.Equals(mapping.TargetPath, StringComparison.OrdinalIgnoreCase);
-                if (!absentRoot && previous.Issues.Any(issue => issue.Level == TransferIssueLevel.Error))
+                if (!RegistryDataStore.IsMissing(previous) && previous.Issues.Any(issue => issue.Level == TransferIssueLevel.Error))
                     throw new IOException($"无法完整保存目标注册表的旧数据，停止恢复：{mapping.TargetPath}");
             }
             else

@@ -9,14 +9,15 @@ public sealed record RollbackResult(bool Completed, int FilesRolledBack, List<Tr
 /// <summary>Safely reverses file changes recorded by one Arca restore run.</summary>
 public static class RestoreRollback
 {
-    public static Task<RollbackResult> RollbackAsync(string journalPath, CancellationToken cancellationToken = default) =>
-        RunAsync(journalPath, extractionOnly: false, cancellationToken);
+    public static Task<RollbackResult> RollbackAsync(string journalPath, CancellationToken cancellationToken = default,
+        bool allowMachineRegistry = false) =>
+        RunAsync(journalPath, extractionOnly: false, allowMachineRegistry, cancellationToken);
 
     /// <summary>CLI rollback is restricted to files beneath its original extraction directory.</summary>
     public static Task<RollbackResult> RollbackExtractionAsync(string journalPath, CancellationToken cancellationToken = default) =>
-        RunAsync(journalPath, extractionOnly: true, cancellationToken);
+        RunAsync(journalPath, extractionOnly: true, allowMachineRegistry: false, cancellationToken);
 
-    private static async Task<RollbackResult> RunAsync(string journalPath, bool extractionOnly, CancellationToken cancellationToken)
+    private static async Task<RollbackResult> RunAsync(string journalPath, bool extractionOnly, bool allowMachineRegistry, CancellationToken cancellationToken)
     {
         journalPath = Path.GetFullPath(journalPath);
         if (!PathPolicy.IsLocalAbsolute(journalPath) || !Path.GetFileName(journalPath).Equals("restore-journal.json", StringComparison.OrdinalIgnoreCase))
@@ -48,7 +49,7 @@ public static class RestoreRollback
                 }
                 else if (entry.Kind.Equals("Registry", StringComparison.OrdinalIgnoreCase))
                 {
-                    RollbackRegistry(entry, Path.GetDirectoryName(journalPath)!, cancellationToken);
+                    RollbackRegistry(entry, Path.GetDirectoryName(journalPath)!, allowMachineRegistry, cancellationToken);
                     rolledBack++;
                 }
                 else
@@ -139,26 +140,27 @@ public static class RestoreRollback
         }
     }
 
-    private static void RollbackRegistry(RollbackEntry entry, string journalDirectory, CancellationToken token)
+    private static void RollbackRegistry(RollbackEntry entry, string journalDirectory, bool allowMachineRegistry, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(entry.AppliedCopy) || !File.Exists(entry.AppliedCopy))
             throw new IOException("注册表前后快照不完整，无法安全回滚。");
         ValidateOwnedArtifact(entry.AppliedCopy, journalDirectory);
         var applied = JsonSerializer.Deserialize<RegistrySnapshot>(File.ReadAllText(entry.AppliedCopy), RuleCatalog.JsonOptions)
             ?? throw new InvalidDataException("恢复后的注册表快照无效。");
-        var current = RegistryDataStore.Capture(entry.Target, entry.RegistryView ?? "", token);
-        if (!Equivalent(current, applied)) throw new RollbackConflictException("目标注册表已被修改，保留当前设置。");
-        if (!entry.PreviousExisted)
-        {
-            RegistryDataStore.DeleteBranch(entry.Target, entry.RegistryView ?? "", entry.Target.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase), token);
-            return;
-        }
+        var view = entry.RegistryView ?? "";
+        RegistryDataStore.ValidatePath(entry.Target, allowMachineRegistry);
+        RegistryDataStore.ValidateSnapshot(applied, entry.Target, view, allowMachineRegistry);
+        var current = RegistryDataStore.Capture(entry.Target, view, token);
+        if (!RegistryDataStore.SameState(applied, current))
+            throw new RollbackConflictException("目标注册表已被修改，保留当前设置。");
         if (string.IsNullOrWhiteSpace(entry.PreviousCopy) || !File.Exists(entry.PreviousCopy))
             throw new IOException("覆盖前注册表快照不存在，无法恢复原设置。");
         ValidateOwnedArtifact(entry.PreviousCopy, journalDirectory);
         var previous = JsonSerializer.Deserialize<RegistrySnapshot>(File.ReadAllText(entry.PreviousCopy), RuleCatalog.JsonOptions)
             ?? throw new InvalidDataException("覆盖前注册表快照无效。");
-        RegistryDataStore.Apply(previous, entry.Target, entry.RegistryView ?? "", allowMachineRegistry: false, token);
+        if (entry.PreviousExisted == RegistryDataStore.IsMissing(previous))
+            throw new InvalidDataException("原注册表快照与日志记录不一致。");
+        RegistryDataStore.UndoMerge(previous, applied, allowMachineRegistry, token);
     }
 
     private static async Task<bool> MatchesAppliedAsync(RollbackEntry entry, CancellationToken token)
@@ -179,9 +181,6 @@ public static class RestoreRollback
         }
         return true;
     }
-
-    private static bool Equivalent(RegistrySnapshot first, RegistrySnapshot second) =>
-        JsonSerializer.Serialize(first, RuleCatalog.JsonOptions) == JsonSerializer.Serialize(second, RuleCatalog.JsonOptions);
 
     private static void ValidateTarget(string path) =>
         RestoreEngine.EnsureSafePath(path, bundleDirectory: null);

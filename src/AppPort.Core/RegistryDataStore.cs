@@ -173,8 +173,13 @@ public static class RegistryDataStore
     }
 
     public static void VerifyApplied(RegistrySnapshot expected, string targetRoot, string view,
-        bool allowMachineRegistry, CancellationToken token = default)
+        bool allowMachineRegistry, CancellationToken token = default) =>
+        _ = ReadVerified(expected, targetRoot, view, allowMachineRegistry, token);
+
+    internal static RegistrySnapshot ReadVerified(RegistrySnapshot expected, string targetRoot, string view,
+        bool allowMachineRegistry, CancellationToken token)
     {
+        ValidatePath(targetRoot, allowMachineRegistry);
         var actual = Capture(targetRoot, view, token);
         var errors = actual.Issues.Where(issue => issue.Level == TransferIssueLevel.Error).ToList();
         if (errors.Count > 0) throw new IOException("写入后无法完整读取目标注册表：" + string.Join("；", errors.Select(issue => issue.Message)));
@@ -192,6 +197,98 @@ public static class RegistryDataStore
                     throw new IOException("写入后注册表值与备份不一致：" + ValuePath(Combine(targetRoot, expectedKey.RelativePath), expectedValue.Name));
             }
         }
+        return actual;
+    }
+
+    internal static bool IsMissing(RegistrySnapshot snapshot) =>
+        snapshot.Keys.Count == 0 && snapshot.Issues.Count == 1 &&
+        snapshot.Issues[0].Code == "RegistryMissing" &&
+        snapshot.Issues[0].Path.Equals(snapshot.RootPath, StringComparison.OrdinalIgnoreCase);
+
+    // Enumeration order is not guaranteed. Compare all typed values and empty keys,
+    // including those that existed locally before the restore.
+    internal static bool SameState(RegistrySnapshot expected, RegistrySnapshot actual)
+    {
+        if (!string.Equals(expected.RootPath, actual.RootPath, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(expected.View, actual.View, StringComparison.OrdinalIgnoreCase)) return false;
+        if (IsMissing(expected)) return IsMissing(actual);
+        if (expected.Issues.Count > 0 || actual.Issues.Count > 0 ||
+            expected.Keys.Count == 0 || expected.Keys.Count != actual.Keys.Count) return false;
+        var keys = actual.Keys.ToDictionary(key => key.RelativePath, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in expected.Keys)
+        {
+            if (!keys.TryGetValue(key.RelativePath, out var other) || key.Values.Count != other.Values.Count) return false;
+            var values = other.Values.ToDictionary(value => value.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var value in key.Values)
+                if (!values.TryGetValue(value.Name, out var current) ||
+                    current.Kind != value.Kind || current.DataJson != value.DataJson) return false;
+        }
+        return true;
+    }
+
+    // Only the original state plus the planned writes can be attributed to Arca.
+    // Do not include unrelated, concurrent changes in the undo snapshot.
+    internal static RegistrySnapshot ExpectedMerge(RegistrySnapshot previous, RegistrySnapshot changes)
+    {
+        var merged = previous.Keys.ToDictionary(key => key.RelativePath,
+            key => key.Values.ToDictionary(value => value.Name, StringComparer.OrdinalIgnoreCase),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var key in changes.Keys)
+        {
+            if (!merged.TryGetValue(key.RelativePath, out var values))
+                merged[key.RelativePath] = values = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var value in key.Values) values[value.Name] = value;
+        }
+        return new RegistrySnapshot
+        {
+            RootPath = previous.RootPath, View = previous.View,
+            Keys = merged.Select(pair => new RegistryKeyData(pair.Key, [.. pair.Value.Values])).ToList()
+        };
+    }
+
+    internal static void UndoMerge(RegistrySnapshot previous, RegistrySnapshot applied,
+        bool allowMachineRegistry, CancellationToken token)
+    {
+        var path = applied.RootPath;
+        var view = applied.View;
+        ValidateSnapshot(applied, path, view, allowMachineRegistry);
+        if (!string.Equals(previous.RootPath, path, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(previous.View, view, StringComparison.OrdinalIgnoreCase) ||
+            applied.Issues.Count > 0 || previous.Issues.Count > 0 && !IsMissing(previous))
+            throw new InvalidDataException("撤销快照不完整或目标不一致。");
+        if (!IsMissing(previous)) ValidateSnapshot(previous, path, view, allowMachineRegistry);
+        if (!SameState(applied, Capture(path, view, token))) throw new IOException("准备撤销期间注册表发生变化，已停止。");
+        if (!IsMissing(previous)) Apply(previous, path, view, allowMachineRegistry, token);
+
+        var original = previous.Keys.ToDictionary(key => key.RelativePath, StringComparer.OrdinalIgnoreCase);
+        var (hive, subKey) = ParseRoot(path);
+        using var baseKey = RegistryKey.OpenBaseKey(hive, ParseView(view));
+        // Work from leaves up. Never delete a subtree or an unrecognized value.
+        foreach (var key in applied.Keys.OrderByDescending(item => item.RelativePath.Length))
+        {
+            token.ThrowIfCancellationRequested();
+            var target = Combine(subKey, key.RelativePath);
+            var existed = original.TryGetValue(key.RelativePath, out var prior);
+            var names = prior?.Values.Select(value => value.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            using (var current = baseKey.OpenSubKey(target, writable: true)
+                ?? throw new IOException("撤销期间目标注册表键已消失。"))
+            {
+                foreach (var value in key.Values)
+                {
+                    if (names?.Contains(value.Name) == true) continue;
+                    var data = current.GetValue(value.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    if (data is null || current.GetValueKind(value.Name).ToString() != value.Kind ||
+                        JsonSerializer.Serialize(data, data.GetType()) != value.DataJson)
+                        throw new IOException("撤销期间发现新的注册表修改，已保留该值。");
+                    current.DeleteValue(value.Name);
+                }
+                if (!existed && (current.ValueCount != 0 || current.SubKeyCount != 0))
+                    throw new IOException("新增注册表键中还有其他内容，已保留。");
+            }
+            if (!existed) baseKey.DeleteSubKey(target, throwOnMissingSubKey: true);
+        }
+        if (!SameState(previous, Capture(path, view, token)))
+            throw new IOException("撤销后回读注册表与原快照不一致，请核对设置。");
     }
 
     public static void DeleteBranch(string targetRoot, string view, bool allowMachineRegistry,
