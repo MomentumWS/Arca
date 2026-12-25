@@ -20,6 +20,7 @@
         <Style x:Key="IntroText" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="LineHeight" Value="23"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="MinHeight" Value="50"/>
         </Style>
         <Style x:Key="OutlineIcon" TargetType="Path">
@@ -45,7 +46,7 @@
                     <TextBlock Text="栖迁" FontSize="21" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Arca" FontFamily="Segoe UI" FontSize="20" Foreground="{StaticResource AccentInk}"
                                Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    <Border Background="{StaticResource Tint}" CornerRadius="6" Padding="9,4" Margin="16,0,0,0"
+                    <Border Background="{StaticResource Tint}" CornerRadius="6" Padding="9,4" Margin="16,0,0,0" VerticalAlignment="Center"
                             Visibility="{Binding IsDemo, Converter={StaticResource BoolVisibility}}">
                         <TextBlock Text="示例数据" FontSize="12" Foreground="{StaticResource AccentInk}"/>
                     </Border>
@@ -112,7 +113,7 @@
                             </Viewbox>
                         </Border>
                         <TextBlock Text="备份这台电脑" Style="{StaticResource IntroTitle}"/>
-                        <TextBlock Text="扫描已安装的软件，选择要保存的程序、配置和个人资料。" Style="{StaticResource IntroText}"/>
+                        <TextBlock Text="扫描本机软件，选择要保存的程序、设置和资料。" Style="{StaticResource IntroText}"/>
                         <Button x:Name="WelcomeScan" Content="扫描本机软件" Click="Scan_Click" IsEnabled="{Binding CanInteract}"
                                 Style="{StaticResource PrimaryButton}" Margin="0,20,0,0" Padding="18,12"/>
                         <Button Content="手动添加软件目录" Style="{StaticResource TextButton}" Margin="0,9,0,0"
@@ -136,7 +137,7 @@
                             </Viewbox>
                         </Border>
                         <TextBlock Text="从备份恢复" Style="{StaticResource IntroTitle}"/>
-                        <TextBlock Text="打开备份，核对新电脑上的安装目录和数据位置，也可以只提取文件。" Style="{StaticResource IntroText}"/>
+                        <TextBlock Text="核对新电脑上的安装目录和数据位置，或只提取文件。" Style="{StaticResource IntroText}"/>
                         <Button x:Name="WelcomeRestore" Content="打开恢复窗口" Click="Restore_Click" IsEnabled="{Binding CanInteract}"
                                 Style="{StaticResource SecondaryButton}" Margin="0,20,0,0" Padding="18,12"/>
                         <TextBlock Style="{StaticResource Caption}" Text="也可以把 .arca 文件拖到这里" TextAlignment="Center" Margin="0,16,0,7"/>
