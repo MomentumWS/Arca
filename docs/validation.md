@@ -1,13 +1,53 @@
+# 验证记录
+
+## v1.2.0 备份、恢复和 Windows 部署
+
+1.2.0 的构建与运行检查在 GitHub 托管的 Windows Server 2025 x64 上完成。工作流使用 .NET 10 SDK，生成自带运行时的 Windows x64 发行包。可在 [Windows release 工作流](https://github.com/MomentumWS/Arca/actions/workflows/windows-release.yml) 查看分阶段的结果，正式发行页附对应提交的构建记录。
+
+| 检查 | 已验证的结果 |
+| --- | --- |
+| 扫描与规则 | 23 项通过，0 失败，0 跳过。覆盖 22 条内置规则的匹配、目录发现、访问限制和取消。 |
+| 备份与恢复 | 60 项通过，0 失败，0 跳过。覆盖内容与命名流、加密包、损坏检测、路径映射、冲突与撤销。 |
+| 应用设置 | 合并写入前检查目标状态，写入后回读类型、数据和保留的原有项。撤销能还原旧值，移除本次新增值和空键。用户后续修改过的分支保留并报告冲突。 |
+| 桌面 | 检查首页、搜索、选择、范围变化、恢复确认、重叠设置提示与报告窗口。离屏渲染覆盖正常和最小窗口，示例数据只用于展示。 |
+| 发行目录 | 在独立工作目录禁用外部 .NET 查找后完成 WPF 自检、规则加载、中文空格路径及 CLI 备份、校验、提取。核对七种图标尺寸并逐文件校验 ZIP 和 MSI 的内嵌 CAB。 |
+| CLI 撤销 | 验证未加 `--closed` 时不执行，整份日志包含目录外目标时拒绝写入。覆盖后能还原旧副本，遇到已修改文件时保留现状并返回冲突。 |
+
+### Windows Installer
+
+测试使用系统自带的 `msiexec` 静默执行两条路径。第一条在全新的测试目录安装 1.2.0。第二条先校验并安装已发布的 1.1.0，再升级到 1.2.0。两个目录都含空格。升级时没有再次传入目录参数，Windows Installer 正确沿用原来的自选路径，旧产品记录已移除。
+
+两条路径均核对安装的 439 个文件、当前用户的安装位置、开始菜单目标及工作目录、程序列表字段和产品唯一性。移走 `app/Arca.dll` 后，原生修复能补回文件，全部文件重新通过校验。卸载后安装文件、登记和快捷方式移除，测试创建的用户资料保留。
+
+本次运行器上，`MsiEnumProductsExW` 返回当前用户非托管安装上下文（2），`AssignmentType` 返回 0。程序列表显示项出现在 HKLM 的 64 位视图，安装目录登记和开始菜单属于当前用户。验收分别检查安装范围与显示记录，避免只按注册表根键判定。原生向导检查涵盖对话框结构、控件边界和事件引用，未人工逐页点击。
+
+### 两台独立的托管 Windows
+
+源端编译仓库里的原生测试程序，创建含中文内容的资料文件、空目录、带类型的 HKCU 设置和真实开始菜单快捷方式。备份完成后保留原程序和原数据，仅把生成的 `.arca` 上传为本次运行的临时测试文件。
+
+目标端独立编译恢复工具，核对运行器编号不同、源目录及测试注册表不存在、包与程序的 SHA-256 正确。恢复到新的安装目录和带空格的资料目录后，核对 Windows 程序列表、App Paths、快捷方式、工作目录及参数，再从开始菜单的 `.lnk` 启动恢复后的程序。程序已正确读取中文资料、窗口布局、缩放值和重映射后的资料路径。
+
+### 便携程序与实际资料读取
+
+在一台独立的托管 Windows 上，复制运行器自带的 7-Zip 26.06 命令行程序及其 DLL 到隔离目录，用它生成包含中文文件名和中文内容的 `.7z`。使用本版发行目录的 `Arca.Cli.exe` 将程序和压缩文件保存到同一个 `.arca` 包，校验后移走两处源目录，再提取到新位置。程序和 DLL 的哈希一致，恢复后的 7-Zip 能解开已恢复的压缩文件，读回的文档 SHA-256 与原文档相同。
+
+这个用例验证同一系统上更换目录后的程序与资料读取。它不涉及 7-Zip 图形界面、右键菜单集成或安装器，未改变规则库的验证等级。
+
+### 验证范围
+
+跨机用例只验证上述隔离测试程序。22 条规则的状态仍为 `discovery-only`。PDFelement 的打印组件、需要官方安装的服务或驱动、账号登录和授权，以及真实用户资料的完整性，都需要按软件版本和目标环境另行验证。WPF 离屏检查不能覆盖真实文件对话框或所有显示缩放设置。
+
 ## v1.1.0 软件入口、注册表验证与恢复回滚
 
 备份入口采集扩展到当前用户和公共开始菜单、桌面、公共桌面以及匹配已捕获 EXE 的 HKCU/HKLM App Paths。卸载登记只保留安全显示元数据，恢复登记不会复制卸载命令、MSI 产品码、服务、驱动或 COM 注册。程序列表写入后会回读目标字段核对，注册表应用设置写入后会回读每个键和值核对类型与数据。
 
-恢复日志的文件条目保存本次写入内容的长度、SHA-256 和命名流指纹。`RestoreRollback` 会倒序处理已应用条目。目标仍保持本次写入内容时，恢复覆盖前副本或删除本次新建文件。目标被用户修改、日志副本缺失或注册表状态变化时，保留现状并记录 `RollbackConflict` 或 `RollbackFailed`。桌面恢复报告增加“撤销本次恢复”，CLI 增加 `rollback restore-journal.json`。
+恢复日志的文件条目保存本次写入内容的长度、SHA-256 和命名流指纹。`RestoreRollback` 会倒序处理已应用条目。目标仍保持本次写入内容时，恢复覆盖前副本或删除本次新建文件。目标被用户修改、日志副本缺失或注册表状态变化时，保留现状并记录 `RollbackConflict` 或 `RollbackFailed`。桌面恢复报告增加撤销操作。1.1.0 的 CLI 帮助列出了 `rollback`，当时主入口未分派该命令，1.2.0 修正并补充了发行包执行检查。
 
 全套传输回归 **59 通过、0 失败、0 跳过**，覆盖回滚成功、用户修改后冲突、注册表写后校验、开始菜单/桌面/App Paths 入口元数据计划和原有备份恢复路径。桌面离屏回归通过，恢复窗口保持蓝白布局、报告操作区和固定底部操作区。
-# 验证记录
 
-文档更新日期：2026-12-20。开发环境：Windows x64、.NET SDK 10.0.402、Visual Studio 2026。下面按版本保留历史检查记录。
+## v1.0.0 首次正式发布
+
+[1.0.0 发行页](https://github.com/MomentumWS/Arca/releases/tag/v1.0.0) 保留最初的安装版、便携版与校验文件。以下 0.x 记录反映当时的能力和待验证项，当前状态见顶部 1.2.0 记录。
 
 ## v0.5.3 登记重试与完整恢复报告（历史记录）
 
@@ -187,30 +227,22 @@ WPF 检查新增注册表模式切换保留自定义路径、旧操作排队进�
 
 桌面自动化启动请求曾等待授权超时，未完成真实窗口操作验收。v0.2 的 self-contained 发布曾因 NuGet TLS 连接失败未生成；v0.3 已通过从官方 `api.nuget.org` 获取匹配 10.0.13 运行时包、使用本地包源及常规 NuGet 恢复解决，没有禁用 TLS 校验。
 
-## 复现命令
+## 复现检查
 
-在项目根目录执行：
+在 Windows 开发环境的项目根目录运行以下命令。详细打包顺序、托管运行器检查和隔离安装测试见 [Windows 发布工作流](https://github.com/MomentumWS/Arca/blob/v1.2.0/.github/workflows/windows-release.yml)。
 
 ```powershell
 dotnet build AppPort.slnx -c Release
-dotnet run --project tests/AppPort.Checks -c Release
-dotnet run --project tests/Arca.Transfer.Checks -c Release
-dotnet run --project tests/AppPort.Desktop.Checks -c Release
-dotnet run --project src/AppPort.Cli -c Release -- rules
-dotnet run --project src/AppPort.Cli -c Release -- demo --output reports/demo-plan.json
-powershell -File tools/Test-ArcaCli.ps1 -KeepArtifacts
-dotnet publish src/AppPort.Desktop/AppPort.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts/Arca-win-x64
-dotnet publish src/AppPort.Cli/AppPort.Cli.csproj -c Release -r win-x64 --self-contained true -o artifacts/Arca-win-x64
+dotnet run --project tests/AppPort.Checks -c Release --no-build
+dotnet run --project tests/Arca.Transfer.Checks -c Release --no-build
+dotnet run --project tests/AppPort.Desktop.Checks -c Release --no-build -- artifacts/ui
+
+dotnet publish src/AppPort.Desktop/AppPort.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
+dotnet publish src/AppPort.Cli/AppPort.Cli.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
+pwsh -File tools/Package-Arca.ps1
+pwsh -File tools/Test-ArcaDeployment.ps1 -ReleaseDirectory artifacts/releases/Arca-1.2.0-win-x64
+pwsh -File tools/Test-ArcaCli.ps1 -CliExecutable artifacts/releases/Arca-1.2.0-win-x64/Arca.Cli.exe -SkipBuild
+pwsh -File tools/Build-ArcaInstaller.ps1
 ```
 
-直接检查发布后的 CLI，且不使用已安装的全局运行时：
-
-```powershell
-$env:DOTNET_ROOT = Join-Path $PWD 'artifacts/nonexistent-runtime'
-$env:DOTNET_MULTILEVEL_LOOKUP = '0'
-powershell -File tools/Test-ArcaCli.ps1 -CliExecutable artifacts/Arca-win-x64/Arca.Cli.exe -KeepArtifacts
-```
-
-桌面与 CLI 发布到同一目录后，运行 `./tools/Package-Arca.ps1` 按发行版版本号生成 `artifacts/Arca-<版本>-win-x64.zip`，并验证归档内每个文件的 SHA-256；脚本会拒绝桌面、CLI 和核心版本混杂的包。保留完整目录内容。SDK 与 NuGet 源需能取得匹配的 win-x64 运行时包，最终用户运行发行包无需安装 SDK 或 .NET。
-
-离屏图像位于 `artifacts/ui/`。所有用户软件仍需在独立目标环境中验证版本、登录、授权、设置、外部资料引用及典型操作后，才考虑清理源数据。
+离屏图像位于 `artifacts/ui/`、`artifacts/ui-environment/` 和 `artifacts/ui-restore-report/`。整理后的发行包位于 `artifacts/releases/`。安装器构建脚本验证数据库、原生向导结构和内嵌内容，实际安装、升级、修复与卸载由独立的托管环境检查执行。
