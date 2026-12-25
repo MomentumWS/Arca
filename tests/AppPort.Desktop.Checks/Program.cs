@@ -44,27 +44,59 @@ internal static class Program
             window.SupportFilter = 2;
             Require(window.AppsView.Cast<AppItem>().Count() == 2 && window.CanExport && selected.IsSelected, "Unsupported filter preserves hidden selections");
             window.SupportFilter = 0;
+            window.SelectedOnly = true;
+            Require(window.AppsView.Cast<AppItem>().SequenceEqual([selected]), "Selection filter shows only checked software");
+            window.SearchText = "Code";
+            Require(window.AppsView.Cast<AppItem>().Single() == selected, "Name query composes with selection filter");
+            selected.IsSelected = false;
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Require(window.ShowListEmpty && !window.CanExport, "Unchecking the last filtered item refreshes the view");
+            window.SelectedOnly = false;
+            window.SearchText = selected.Assessment.App.InstallLocation;
+            Require(window.AppsView.Cast<AppItem>().Single() == selected, "Search finds an installation by its full path");
+            window.SearchText = "";
+            selected.IsSelected = true;
             window.SelectedApp = selected;
             var outputArgument = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal));
             var output = outputArgument is not null ? Path.GetFullPath(outputArgument) : Path.GetFullPath("artifacts/ui");
             Directory.CreateDirectory(output);
+            var welcome = new MainWindow(demo: false);
+            try
+            {
+                Render(welcome, 980, 660, Path.Combine(output, "arca-welcome-minimum.png"));
+                Require(welcome.ShowWelcome && !welcome.HasInventory && !welcome.CanBackup &&
+                    ((Button)welcome.FindName("WelcomeScan")).ActualHeight >= 32 &&
+                    ((Button)welcome.FindName("WelcomeRestore")).ActualHeight >= 32,
+                    "Both initial actions are available without a scan");
+                Render(welcome, 1280, 840, Path.Combine(output, "arca-welcome.png"));
+            }
+            finally { welcome.Close(); }
             Render(window, 1320, 900, Path.Combine(output, "arca-main.png"));
             Render(window, 1040, 720, Path.Combine(output, "arca-main-minimum.png"));
             window.SelectedApp = null;
             Require(window.ShowDetailEmpty && !window.ShowDetail, "Detail empty state");
             Render(window, 1260, 840, Path.Combine(output, "appport-empty-detail.png"));
             var catalog = new RuleCatalogWindow(new RuleCatalog().Rules);
-            var catalogLayout = (Grid)catalog.Content;
-            var catalogBody = catalogLayout.Children.OfType<Grid>().Single();
-            var catalogList = catalogBody.Children.OfType<ListBox>().Single();
-            var catalogDetails = catalogBody.Children.OfType<TextBox>().Single();
-            Require(catalogList.Items.Count == new RuleCatalog().Rules.Count && catalogList.Items.Count >= 22, "All bundled rules appear in the catalog");
+            var catalogList = (ListBox)catalog.FindName("RuleList");
+            var catalogDetails = (TextBox)catalog.FindName("RuleSources");
+            var catalogSearch = (TextBox)catalog.FindName("RuleSearch");
+            var locations = (ItemsControl)catalog.FindName("LocationList");
+            var count = new RuleCatalog().Rules.Count;
+            Require(catalogList.Items.Count == count && count >= 22, "All bundled rules appear in the catalog");
             for (var index = 0; index < catalogList.Items.Count; index++)
             {
                 catalogList.SelectedIndex = index;
-                Require(catalogDetails.Text.Contains("官方来源") && catalogDetails.Text.Contains("https://") && catalogDetails.Text.Length > 50,
-                    "Each catalog selection renders locations and sources");
+                Require(catalogDetails.Text.Contains("https://") && locations.Items.Count > 0,
+                    "Each catalog selection renders locations and official sources");
             }
+            catalogSearch.Text = @"Wondershare\PDFelement9";
+            Require(catalogList.Items.Count == 1 && catalogDetails.Text.Contains("wondershare") &&
+                locations.Items.Count >= 4, "Searching a data path shows that software's locations");
+            catalogSearch.Text = "not-a-rule-in-this-build";
+            Require(catalogList.Items.Count == 0 && ((ScrollViewer)catalog.FindName("RuleScroll")).Visibility == Visibility.Collapsed,
+                "A search miss never leaves an unrelated rule on screen");
+            catalogSearch.Clear();
+            Require(catalogList.Items.Count == count && catalogList.SelectedIndex == 0, "Clearing search restores all rules");
             Render(catalog, 900, 650, Path.Combine(output, "appport-rules.png"));
             catalog.Close();
             var snapshot = DemoData.Create();

@@ -27,10 +27,30 @@ internal static class DesktopRegressionChecks
         item.ApplyRegistry = true;
         Require(item.TargetPath == @"HKCU\Software\ArcaFixture\Custom", "Switching back preserves the edited registry path");
 
+        var direct = new RestoreMappingItem(new(registryRoot.Id, registryRoot.Source.Path, true), registryRoot,
+            "Fixture", exportPath: @"D:\Fixture\original.registry.json");
+        direct.ApplyRegistry = false;
+        Require(direct.TargetPath == @"D:\Fixture\original.registry.json",
+            "Initially direct registry mappings fall back to a usable JSON path");
+        direct.TargetPath = @"D:\Fixture\edited.registry.json";
+        var regenerated = new RestoreMappingItem(new(registryRoot.Id, registryRoot.Source.Path, true), registryRoot,
+            "Fixture", exportPath: @"D:\Fixture\new.registry.json");
+        regenerated.KeepReviewedEdits(direct);
+        Require(!regenerated.ApplyRegistry && regenerated.TargetPath == direct.TargetPath,
+            "Refreshing a plan preserves a reviewed per-branch export and edited file destination");
+        var extraction = new RestoreMappingItem(new(registryRoot.Id, @"D:\Fixture\extract.registry.json"), registryRoot,
+            "Fixture", allowRegistry: false);
+        extraction.ApplyRegistry = true;
+        Require(!extraction.CanApplyRegistry && !extraction.ApplyRegistry && extraction.TargetPath.EndsWith(".json"),
+            "Extraction cannot turn a sidecar into a live registry write");
+
         var backup = new BackupWindow(demoPlan with { Warnings = ["Fixture scan was partial"] });
         try
         {
             Require(((TextBlock)backup.FindName("RangeText")).Text.Contains("Fixture scan was partial"), "Backup preview includes scope warnings");
+            ((CheckBox)backup.FindName("ClosedApplications")).IsChecked = true;
+            ((TextBox)backup.FindName("PackageName")).Text = "Changed.arca";
+            Require(((CheckBox)backup.FindName("ClosedApplications")).IsChecked != true, "A new backup destination resets confirmation");
             CheckQueuedProgress(backup);
             CheckQueuedProgress(restore);
         }
@@ -44,9 +64,86 @@ internal static class DesktopRegressionChecks
         }])!;
         Require(message.Contains("SourceUnavailable") && message.Contains("missing.db") && message.Contains("Fixture database was locked"),
             "Incomplete backup problems are visible before starting a restore");
+        CheckScopeReview();
+        CheckSharedRegistryTargets();
         CheckTransferButtons();
         CheckRestoreReports();
         Console.WriteLine("PASS Desktop regressions: customized mapping modes, scope notices, pre-restore problem list and stale queued progress.");
+    }
+
+    private static void CheckScopeReview()
+    {
+        var directory = new Association
+        {
+            Id = "program", Kind = AssociationKind.Directory, Label = "程序目录",
+            Path = @"D:\Fixture\NoteApp", Availability = Availability.Present, Evidence = "Fixture"
+        };
+        var child = directory with { Id = "child", Path = directory.Path + @"\Profiles", Label = "个人资料" };
+        var external = directory with { Id = "external", Path = @"D:\Fixture\NoteApp2", Label = "其他资料" };
+        var application = new InstalledApp { Id = "notes", Name = "Notes", InstallLocation = directory.Path };
+        var model = new AppItem(new AppAssessment { App = application, Associations = [directory, child, external] }, includeAll: true);
+        model.Associations[1].IsSelected = false;
+        model.Associations[2].IsSelected = false;
+        Require(model.HasExcludedLocations && model.SelectedLocationCount == 1, "An explicit exclusion changes backup scope");
+
+        var entry = new PlanApplication(application, "Fixture", false, [], [directory]);
+        var plan = new MigrationPlan { IsDemo = true, Applications = [entry] };
+        var full = plan with { Applications = [entry with { SelectedAssociations = [directory, child, external] }] };
+        var review = new BackupWindow(plan, full, includeAll: !model.HasExcludedLocations);
+        try
+        {
+            var scope = (CheckBox)review.FindName("FullKnownScope");
+            var notice = (TextBlock)review.FindName("ScopeNotice");
+            var ranges = (TextBlock)review.FindName("RangeText");
+            Require(scope.IsChecked == false && notice.Text.Contains("1 个未勾选位置") && ranges.Text.Contains(child.Path) &&
+                !ranges.Text.Contains(external.Path), "Review identifies only children still covered by a selected parent");
+            ((CheckBox)review.FindName("ClosedApplications")).IsChecked = true;
+            scope.IsChecked = true;
+            Require(((CheckBox)review.FindName("ClosedApplications")).IsChecked != true &&
+                ranges.Text.Contains(external.Path), "An expanded scope updates the contents and requires fresh confirmation");
+        }
+        finally { review.Close(); }
+    }
+
+    private static void CheckSharedRegistryTargets()
+    {
+        var window = new RestoreWindow([]);
+        try
+        {
+            var app = new InstalledApp { Id = "shared", Name = "Shared settings" };
+            BackupRoot Settings(string view) => new()
+            {
+                Id = view, ApplicationId = app.Id,
+                Source = new Association { Id = view, Label = view, Kind = AssociationKind.Registry, RegistryView = view,
+                    Path = @"HKCU\Software\ArcaFixture\Settings", Evidence = "Fixture" }
+            };
+            var manifest = new BackupManifest
+            {
+                State = BundleState.Incomplete, Applications = [new(app, [], [])],
+                Roots = [Settings("Registry32"), Settings("Registry64")]
+            };
+            // Exercise the review grid only. These fixture roots have no payload and are never written.
+            typeof(RestoreWindow).GetField("_manifest", PrivateInstance)!.SetValue(window, manifest);
+            var map = (Button)window.FindName("MapButton");
+            var build = typeof(RestoreWindow).GetMethod("BuildMappings", PrivateInstance)!;
+            build.Invoke(window, null);
+            var confirm = (CheckBox)window.FindName("ClosedApplications");
+            var conflict = (Button)window.FindName("ReviewConflict");
+            Require(!confirm.IsEnabled && conflict.Visibility == Visibility.Visible, "Overlapping registry views must be resolved before writing");
+            var rows = (DataGrid)window.FindName("MappingsGrid");
+            var second = rows.Items.Cast<RestoreMappingItem>().Last();
+            second.ApplyRegistry = false;
+            Require(confirm.IsEnabled && second.TargetPath.EndsWith(".registry.json", StringComparison.OrdinalIgnoreCase),
+                "Exporting one duplicate makes the plan reviewable and uses a JSON destination");
+            map.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(rows.Items.Cast<RestoreMappingItem>().Count(row => row.ApplyRegistry) == 1,
+                "Updating destinations preserves the reviewed duplicate resolution");
+            ((RadioButton)window.FindName("ExtractionMode")).IsChecked = true;
+            map.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(rows.Items.Cast<RestoreMappingItem>().All(row => !row.ApplyRegistry && !row.CanApplyRegistry),
+                "Extraction mode exports all settings even after a live registry review");
+        }
+        finally { window.Close(); }
     }
 
     private static void CheckTransferButtons()
@@ -79,6 +176,9 @@ internal static class DesktopRegressionChecks
             Require(File.Exists(package) && !Directory.Exists(package) && ((TextBox)backup.FindName("ResultText")).Text.Contains("备份并校验完成"),
                 "Backup button completes a real isolated package: " + ((TextBox)backup.FindName("ResultText")).Text);
 
+            Require(((Button)backup.FindName("ViewBackupReport")).Visibility == Visibility.Visible &&
+                ((Button)backup.FindName("ShowBackupFolder")).Visibility == Visibility.Visible,
+                "A completed backup exposes its report and the actual output directory");
             restore = new RestoreWindow([]);
             ((RadioButton)restore.FindName("ExtractionMode")).IsChecked = true;
             ((TextBox)restore.FindName("TargetRoot")).Text = Path.Combine(fixture, "target");
@@ -87,6 +187,9 @@ internal static class DesktopRegressionChecks
             WaitForOperation(restore);
             ((CheckBox)restore.FindName("ClosedApplications")).IsChecked = true;
             var restoreButton = (Button)restore.FindName("StartButton");
+            Require(((FrameworkElement)restore.FindName("IntegrationOptions")).Visibility == Visibility.Collapsed &&
+                ((TabControl)restore.FindName("MappingTabs")).SelectedIndex == 1,
+                "Extraction shows file destinations and hides software registration controls");
             Require(restoreButton.IsEnabled, "Verified fixture package enables the restore button: " + ((TextBox)restore.FindName("ResultText")).Text);
             restoreButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WaitForOperation(restore);

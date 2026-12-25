@@ -5,6 +5,16 @@ namespace AppPort.Desktop;
 
 public partial class App : Application
 {
+    internal static void FitToWorkArea(Window window)
+    {
+        // Avoid opening a centered dialog with its actions below the taskbar.
+        // Keep the requested size on larger displays and allow later resizing.
+        var area = SystemParameters.WorkArea;
+        if (area.IsEmpty || area.Width <= 0 || area.Height <= 0) return;
+        window.Width = Math.Clamp(window.Width, window.MinWidth, Math.Max(window.MinWidth, area.Width - 24));
+        window.Height = Math.Clamp(window.Height, window.MinHeight, Math.Max(window.MinHeight, area.Height - 24));
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);

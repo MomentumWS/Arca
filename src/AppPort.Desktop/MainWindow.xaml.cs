@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Interop;
+using System.Windows.Input;
 using AppPort.Core;
 using Microsoft.Win32;
 
@@ -18,8 +19,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private CancellationTokenSource? _operation;
     private AppItem? _selectedApp;
     private string _searchText = "";
-    private string _statusMessage = "准备就绪。扫描软件，确认数据范围，再创建可校验的备份。";
+    private string _statusMessage = "";
     private bool _isBusy;
+    private bool _selectedOnly;
+    private bool _selectionRefreshPending;
     private bool _statusIsError;
     private bool _closed;
     private double _progressPercent;
@@ -31,11 +34,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public MainWindow(bool demo)
     {
         InitializeComponent();
+        App.FitToWorkArea(this);
         AppsView = CollectionViewSource.GetDefaultView(_apps);
         AppsView.Filter = item => item is AppItem app &&
+            (!SelectedOnly || app.IsSelected) &&
             (SupportFilter == 0 || (SupportFilter == 1) == (app.Assessment.RuleIds.Count > 0)) &&
             (string.IsNullOrWhiteSpace(SearchText) ||
-             $"{app.Name} {app.Assessment.App.Publisher} {app.Assessment.App.Version}"
+             $"{app.Name} {app.Assessment.App.Publisher} {app.Assessment.App.Version} {app.Assessment.App.InstallLocation}"
                  .Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase));
         DataContext = this;
         if (demo)
@@ -50,9 +55,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsBusy => _isBusy;
     public bool CanInteract => !_isBusy;
     public bool IsDemo => _snapshot.IsDemo;
+    public bool HasInventory => _apps.Count > 0;
+    public bool ShowWelcome => !HasInventory;
+    public bool ShowWelcomeCancel => ShowWelcome && IsBusy;
+    public bool ShowStatus => HasInventory || IsBusy || StatusMessage.Length > 0;
+    public bool HasSearch => SearchText.Length > 0;
+    public bool SelectedOnly
+    {
+        get => _selectedOnly;
+        set
+        {
+            if (value == _selectedOnly) return;
+            _selectedOnly = value;
+            Raise(nameof(SelectedOnly));
+            RefreshList();
+        }
+    }
     public bool CanExport => !_isBusy && _apps.Any(app => app.IsSelected);
-    public bool CanBackup => CanExport && !IsDemo && _apps.Any(app => app.IsSelected &&
-        app.Associations.Any(item => item.Association.Availability != Availability.Missing));
+    public bool CanBackup => CanExport && !IsDemo &&
+        _apps.Where(app => app.IsSelected).All(app => app.SelectedLocationCount > 0);
+    public string BackupHint => IsDemo ? "示例数据仅供预览" :
+        !CanExport ? "先勾选要备份的软件" :
+        !CanBackup ? "有软件尚未勾选可用位置，请补充资料或取消选择该软件" :
+        "确认保存位置与所选内容";
     public bool CanAddAssociation => CanInteract && SelectedApp is not null && !IsDemo;
     public bool CanEstimate => CanExport && !IsDemo &&
         _apps.Any(app => app.IsSelected && app.Associations.Any(association =>
@@ -60,15 +85,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string EstimateHint => IsDemo
         ? "示例模式不读取演示路径。扫描本机或添加真实目录后可估算体积。"
         : "估算全部已勾选软件中的已选文件与目录；注册表项不计体积";
-    public string InventorySummary => $"{_apps.Count} 条软件记录";
-    public string CatalogSummary => $"位置规则 {_scanner.Rules.Count} 条  ›";
-    public string CoverageSummary => $"{_apps.Count(app => app.Assessment.RuleIds.Count > 0)} 条记录命中专用规则";
-    public string SelectionSummary => $"已选 {_apps.Count(app => app.IsSelected)} 个 · " +
-        $"{_apps.Where(app => app.IsSelected).Sum(app => app.Associations.Count(association => association.IsSelected))} 项关联";
-    public string VisibleSummary => $"显示 {AppsView.Cast<AppItem>().Count()} 条";
+    public string InventorySummary => $"共 {_apps.Count:N0} 个软件";
+    public string CatalogSummary => $"软件规则 · {_scanner.Rules.Count}";
+    public string CoverageSummary => $"{_apps.Count(app => app.Assessment.RuleIds.Count > 0):N0} 个匹配到专用规则";
+    public string SelectionSummary
+    {
+        get
+        {
+            var selected = _apps.Where(app => app.IsSelected).ToList();
+            var empty = selected.Count(app => app.SelectedLocationCount == 0);
+            var counts = $"已选 {selected.Count:N0} 个软件 · {selected.Sum(app => app.SelectedLocationCount):N0} 个位置";
+            return empty > 0 ? counts + $" · {empty} 个软件待补充位置" : counts;
+        }
+    }
+    public string VisibleSummary => $"{AppsView.Cast<AppItem>().Count():N0} / {_apps.Count:N0}";
     public bool ShowListEmpty => AppsView.IsEmpty;
-    public string EmptyListMessage => _apps.Count == 0
-        ? "扫描当前电脑，或手动添加一个软件目录。" : "没有匹配的软件。调整搜索内容后重试。";
+    public string EmptyListMessage => SelectedOnly && !_apps.Any(app => app.IsSelected)
+        ? "还没有勾选软件" : "没有符合条件的软件";
     public bool ShowDetail => SelectedApp is not null;
     public bool ShowDetailEmpty => !ShowDetail;
     public string StatusMessage => _statusMessage;
@@ -86,14 +119,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (value is < 0 or > 2 || value == _supportFilter) return;
             _supportFilter = value;
             Raise(nameof(SupportFilter));
-            AppsView.Refresh();
-            RaiseListState();
+            RefreshList();
         }
     }
 
     private void Rules_Click(object sender, RoutedEventArgs e)
     {
-        try { new RuleCatalogWindow(_scanner.Rules) { Owner = this }.ShowDialog(); }
+        try
+        {
+            var ruleId = SelectedApp?.Assessment.RuleIds.FirstOrDefault()?.Split('@')[0];
+            new RuleCatalogWindow(_scanner.Rules, ruleId) { Owner = this }.ShowDialog();
+        }
         catch (Exception exception) { SetStatus($"无法打开规则列表：{exception.Message}", true); }
     }
 
@@ -188,8 +224,64 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_searchText == value) return;
             _searchText = value;
             Raise(nameof(SearchText));
-            AppsView.Refresh();
-            RaiseListState();
+            Raise(nameof(HasSearch));
+            RefreshList();
+        }
+    }
+
+    private void RefreshList()
+    {
+        var current = SelectedApp;
+        AppsView.Refresh();
+        SelectedApp = current is not null && AppsView.Contains(current) ? current : AppsView.Cast<AppItem>().FirstOrDefault();
+        RaiseListState();
+    }
+
+    private void OnAppSelectionChanged(object? sender, EventArgs e)
+    {
+        RaiseSelectionState();
+        if (!SelectedOnly || _selectionRefreshPending) return;
+        // Let the checkbox finish updating before removing its row from the live view.
+        _selectionRefreshPending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _selectionRefreshPending = false;
+            if (!_closed && SelectedOnly) RefreshList();
+        });
+    }
+
+    private void IncludeApp_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.CheckBox { DataContext: AppItem { IsSelected: true } app })
+            SelectedApp = app;
+    }
+
+    private void ResetFilters_Click(object sender, RoutedEventArgs e)
+    {
+        SearchText = "";
+        SupportFilter = 0;
+        SelectedOnly = false;
+    }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchText = "";
+        SearchInput.Focus();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!HasInventory || !CanInteract) return;
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            SearchInput.Focus();
+            SearchInput.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && SearchInput.IsKeyboardFocusWithin && HasSearch)
+        {
+            SearchText = "";
+            e.Handled = true;
         }
     }
 
@@ -198,6 +290,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void RaiseListState()
     {
+        Raise(nameof(HasInventory));
+        Raise(nameof(ShowWelcome));
+        Raise(nameof(ShowWelcomeCancel));
+        Raise(nameof(ShowStatus));
         Raise(nameof(InventorySummary));
         Raise(nameof(CoverageSummary));
         Raise(nameof(VisibleSummary));
@@ -209,6 +305,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void RaiseSelectionState()
     {
         Raise(nameof(SelectionSummary));
+        Raise(nameof(EmptyListMessage));
+        Raise(nameof(BackupHint));
         Raise(nameof(CanExport));
         Raise(nameof(CanEstimate));
         Raise(nameof(CanBackup));
@@ -217,12 +315,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void LoadSnapshot(ScanSnapshot snapshot)
     {
         _snapshot = snapshot;
+        SelectedOnly = false;
         SelectedApp = null;
         _apps.Clear();
         foreach (var assessment in snapshot.Applications)
         {
-            var item = new AppItem(assessment);
-            item.SelectionChanged += (_, _) => RaiseSelectionState();
+            var item = new AppItem(assessment, includeAll: !snapshot.IsDemo);
+            item.SelectionChanged += OnAppSelectionChanged;
             _apps.Add(item);
         }
         SearchText = "";
@@ -244,6 +343,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _progressPercent = 0;
         SetStatus(message);
         Raise(nameof(IsBusy));
+        Raise(nameof(ShowWelcomeCancel));
+        Raise(nameof(ShowStatus));
         Raise(nameof(CanInteract));
         Raise(nameof(CanAddAssociation));
         Raise(nameof(IsIndeterminate));
@@ -259,6 +360,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isBusy = false;
         if (_closed) return;
         Raise(nameof(IsBusy));
+        Raise(nameof(ShowWelcomeCancel));
+        Raise(nameof(ShowStatus));
         Raise(nameof(CanInteract));
         Raise(nameof(CanAddAssociation));
         RaiseSelectionState();
@@ -271,6 +374,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _statusIsError = error;
         Raise(nameof(StatusMessage));
         Raise(nameof(StatusBrush));
+        Raise(nameof(ShowStatus));
     }
 
     private void UpdateProgress(string message, int completed, int total)
@@ -301,7 +405,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             token.ThrowIfCancellationRequested();
             if (_closed) return;
             LoadSnapshot(snapshot);
-            SetStatus($"扫描完成，发现 {snapshot.Applications.Count} 条软件安装记录。请检查关联项后勾选需要纳入计划的软件。" +
+            SetStatus($"扫描完成，发现 {snapshot.Applications.Count} 条软件安装记录。勾选软件后，可在右侧调整内容。" +
                       (snapshot.Warnings.Count > 0 ? $" 有 {snapshot.Warnings.Count} 条扫描提示，见下方范围说明。" : ""));
         }
         catch (OperationCanceledException) { SetStatus("扫描已取消，保留上一次结果。"); }
@@ -348,14 +452,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             // A real folder must never silently join a demonstration snapshot.
             if (IsDemo || _apps.Count == 0)
                 LoadSnapshot(new ScanSnapshot { Scope = "仅手动添加的软件目录；尚未扫描本机安装记录。" });
-            var item = new AppItem(assessment) { IsSelected = true };
-            item.SelectionChanged += (_, _) => RaiseSelectionState();
+            var item = new AppItem(assessment, includeAll: true) { IsSelected = true };
+            item.SelectionChanged += OnAppSelectionChanged;
             _apps.Add(item);
             _snapshot = _snapshot with { Applications = [.. _snapshot.Applications, assessment] };
             SearchText = "";
-            SelectedApp = item;
+            SupportFilter = 0;
             AppsView.Refresh();
+            SelectedApp = item;
             RaiseListState();
+            AppList.ScrollIntoView(item);
             SetStatus("已添加软件目录。请确认关联内容；目录位置本身不能证明软件可直接迁移。");
         }
         catch (OperationCanceledException) { SetStatus("添加已取消。"); }
@@ -452,6 +558,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 .Select(item => item.Association.Id).ToArray())));
         return plan with
         {
+            // Plan-only export notices would incorrectly describe a real .arca backup as empty.
+            Warnings = [.. _snapshot.Warnings, _snapshot.Scope],
             Applications = plan.Applications.Select(application =>
             {
                 var item = _apps.Single(app => app.Assessment.App.Id == application.Application.Id);
@@ -485,16 +593,51 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     };
                 }).ToList()
             };
-            new BackupWindow(selectedPlan, fullKnownPlan) { Owner = this }.ShowDialog();
+            var includeAll = !_apps.Any(app => app.IsSelected && app.HasExcludedLocations);
+            new BackupWindow(selectedPlan, fullKnownPlan, includeAll) { Owner = this }.ShowDialog();
         }
         catch (Exception exception) { SetStatus($"无法创建备份：{exception.Message}", true); }
     }
 
-    private void Restore_Click(object sender, RoutedEventArgs e)
+    private void Restore_Click(object sender, RoutedEventArgs e) => OpenRestore();
+
+    private void OpenRestore(string? path = null)
     {
         if (IsBusy) return;
-        try { new RestoreWindow() { Owner = this }.ShowDialog(); }
-        catch (Exception exception) { SetStatus($"无法打开恢复：{exception.Message}", true); }
+        try
+        {
+            var window = new RestoreWindow { Owner = this };
+            if (path is not null) window.BundlePath.Text = path;
+            window.ShowDialog();
+        }
+        catch (Exception exception) { SetStatus($"无法打开恢复窗口。{exception.Message}", true); }
+    }
+
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        var accepted = !IsBusy && BackupDrop.GetPath(e) is not null;
+        e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+        DropHint.Visibility = accepted ? Visibility.Visible : Visibility.Collapsed;
+        e.Handled = true;
+    }
+
+    private void Window_DragLeave(object sender, DragEventArgs e)
+    {
+        DropHint.Visibility = Visibility.Collapsed;
+    }
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        DropHint.Visibility = Visibility.Collapsed;
+        if (IsBusy || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Handled = true;
+        if (BackupDrop.GetPath(e) is { } path)
+        {
+            // Release Explorer's drag session before opening the modal verification window.
+            Dispatcher.InvokeAsync(() => { if (!_closed) OpenRestore(path); });
+        }
+        else SetStatus("请拖入一个本地 .arca 备份文件。", true);
     }
 
     private void SelectContents_Click(object sender, RoutedEventArgs e)
@@ -503,6 +646,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SelectedApp.IsSelected = true;
         foreach (var item in SelectedApp.Associations) item.IsSelected = item.CanSelect;
         SetStatus("已选择此软件当前可访问的全部关联。请补充工程、素材与自定义数据目录，核对无法访问的项目。");
+    }
+
+    private void SuggestedContents_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanInteract || SelectedApp is not { } app) return;
+        if (!app.Associations.Any(item => item.CanSelect && item.Association.Suggested))
+        {
+            SetStatus("这款软件没有可用的建议位置，请手动核对需要保存的内容。");
+            return;
+        }
+        foreach (var item in app.Associations) item.IsSelected = item.CanSelect && item.Association.Suggested;
+        app.IsSelected = true;
+        SetStatus("已按位置规则勾选。需要保留程序本体时，请核对安装目录是否已勾选。");
     }
 
     private void AddDataFolder_Click(object sender, RoutedEventArgs e) => AddAssociation(folder: true);

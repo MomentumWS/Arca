@@ -28,10 +28,10 @@ public sealed class AssociationItem : ObservableObject
 {
     private bool _isSelected;
     private string _sizeText = "";
-    public AssociationItem(Association association)
+    public AssociationItem(Association association, bool includeAll = false)
     {
         Association = association;
-        _isSelected = association.Suggested && CanSelect;
+        _isSelected = (includeAll || association.Suggested) && CanSelect;
     }
 
     public Association Association { get; }
@@ -58,13 +58,15 @@ public sealed class AssociationItem : ObservableObject
         });
     public string StatusLabel => Association.Availability switch
     {
-        Availability.Present => "位置存在",
+        Availability.Present => Association.EvidenceKind == EvidenceKind.NameCandidate ? "请核对" : "可备份",
         Availability.Missing => "未找到",
         Availability.Inaccessible => "无法访问",
         _ => "已跳过"
     };
-    public string StatusBackground => CanSelect ? "#EAF1FF" : "#F1F3F6";
-    public string StatusForeground => CanSelect ? "#4263B7" : "#5D6B85";
+    private bool NeedsReview => Association.Availability is Availability.Inaccessible or Availability.Skipped ||
+        CanSelect && Association.EvidenceKind == EvidenceKind.NameCandidate;
+    public string StatusBackground => NeedsReview ? "#FFF3DC" : CanSelect ? "#ECF2FF" : "#F0F3F8";
+    public string StatusForeground => NeedsReview ? "#875415" : CanSelect ? "#2C52AD" : "#596983";
     public bool HasRule => !string.IsNullOrWhiteSpace(Association.RuleId);
     public string RuleSummary => $"规则：{Association.RuleId} / {Association.RuleVersion}" +
         (string.IsNullOrWhiteSpace(Association.RegistryView) ? "" : $" · {Association.RegistryView}");
@@ -87,20 +89,12 @@ public sealed class AppItem : ObservableObject
     private bool _isSelected;
     private ImageSource _icon = AppIconLoader.Placeholder;
     private readonly Dispatcher _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-    public AppItem(AppAssessment assessment)
+    public AppItem(AppAssessment assessment, bool includeAll = false)
     {
         Assessment = assessment;
         Associations = new ObservableCollection<AssociationItem>(
-            assessment.Associations.Select(association => new AssociationItem(association)));
-        foreach (var association in Associations)
-            association.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(AssociationItem.IsSelected))
-                {
-                    Raise(nameof(AssociationSummary));
-                    SelectionChanged?.Invoke(this, EventArgs.Empty);
-                }
-            };
+            assessment.Associations.Select(association => new AssociationItem(association, includeAll)));
+        foreach (var association in Associations) association.PropertyChanged += LocationChanged;
         _ = LoadIconAsync();
     }
 
@@ -109,7 +103,6 @@ public sealed class AppItem : ObservableObject
     public ObservableCollection<AssociationItem> Associations { get; }
     public string Name => Assessment.App.Name;
     public ImageSource Icon => _icon;
-    public string Monogram => Name.Trim().FirstOrDefault().ToString().ToUpperInvariant();
     public string CheckLabel => $"选择软件 {Name}";
     public string Subtitle => string.Join(" · ", new[] { Assessment.App.Version, Assessment.App.Publisher }
         .Where(value => !string.IsNullOrWhiteSpace(value))) is { Length: > 0 } subtitle ? subtitle : "版本或发布者未提供";
@@ -123,8 +116,43 @@ public sealed class AppItem : ObservableObject
     public string Strategy => Assessment.Strategy;
     public List<string> Notes => Assessment.Notes;
     public bool HasNoAssociations => Associations.Count == 0;
-    public string AssociationSummary =>
-        $"{Associations.Count} 个关联位置 · {Associations.Count(association => association.IsSelected)} 项已选";
+    public bool HasExcludedLocations => Associations.Any(location => location.CanSelect && !location.IsSelected);
+    public int SelectedLocationCount => Associations.Count(location => location.IsSelected);
+    public int AttentionCount => Associations.Count(location =>
+        location.Association.Availability is Availability.Inaccessible or Availability.Skipped ||
+        location.CanSelect && location.Association.EvidenceKind == EvidenceKind.NameCandidate);
+    public string AssociationSummary => $"已勾选 {SelectedLocationCount} / {Associations.Count} 个位置";
+    public string ListSummary => AttentionCount > 0
+        ? $"{SelectedLocationCount} 个位置已勾选 · {AttentionCount} 个待核对"
+        : $"{SelectedLocationCount} 个位置已勾选";
+    public string ScopeSummary
+    {
+        get
+        {
+            var selected = Associations.Where(location => location.IsSelected).Select(location => location.Association).ToList();
+            var program = selected.Count(source => EnvironmentRestorePlanner.IsProgramSource(Assessment.App, source));
+            var registry = selected.Count(source => source.Kind == AssociationKind.Registry);
+            return $"程序 {program}   ·   资料 {selected.Count - program - registry}   ·   注册表 {registry}";
+        }
+    }
+
+    private void LocationChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(AssociationItem.IsSelected)) return;
+        if (sender is AssociationItem { IsSelected: true }) IsSelected = true;
+        NotifyScopeChanged();
+    }
+
+    private void NotifyScopeChanged()
+    {
+        Raise(nameof(AssociationSummary));
+        Raise(nameof(ListSummary));
+        Raise(nameof(ScopeSummary));
+        Raise(nameof(HasExcludedLocations));
+        Raise(nameof(SelectedLocationCount));
+        Raise(nameof(AttentionCount));
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private async Task LoadIconAsync()
     {
@@ -151,20 +179,18 @@ public sealed class AppItem : ObservableObject
 
     public void AddAssociation(Association association)
     {
-        if (Associations.Any(item => string.Equals(item.Association.Path, association.Path, StringComparison.OrdinalIgnoreCase))) return;
-        Assessment = Assessment with { Associations = [.. Assessment.Associations, association] };
-        var item = new AssociationItem(association) { IsSelected = association.Availability == Availability.Present };
-        item.PropertyChanged += (_, args) =>
+        var existing = Associations.FirstOrDefault(item => item.Association.Kind == association.Kind &&
+            string.Equals(item.Path, association.Path, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
         {
-            if (args.PropertyName == nameof(AssociationItem.IsSelected))
-            {
-                Raise(nameof(AssociationSummary));
-                SelectionChanged?.Invoke(this, EventArgs.Empty);
-            }
-        };
+            existing.IsSelected = true;
+            return;
+        }
+        Assessment = Assessment with { Associations = [.. Assessment.Associations, association] };
+        var item = new AssociationItem(association, includeAll: true);
+        item.PropertyChanged += LocationChanged;
         Associations.Add(item);
-        Raise(nameof(AssociationSummary));
         Raise(nameof(HasNoAssociations));
-        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        NotifyScopeChanged();
     }
 }

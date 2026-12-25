@@ -18,6 +18,7 @@ public partial class RestoreWindow : Window
     private IReadOnlyList<InstalledApp>? _targetInstalledApps;
     private readonly List<string> _inventoryWarnings = [];
     private bool _buildingMappings;
+    private bool _mappedSoftwareMode;
     private readonly PathPolicy _paths = new();
     private readonly bool _isAdministrator = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     private bool _compactLayout;
@@ -27,18 +28,29 @@ public partial class RestoreWindow : Window
     private string _mappingSignature = "";
     private string _restoreReport = "";
     private string _journalPath = "";
+    private bool _hasPrograms;
+    private bool _hasRegistry;
+    private bool _hasMachineRegistry;
+    private string _verifiedSummary = "";
+    private string _verificationError = "";
+    private RestoreMappingItem? _registryConflict;
 
     public RestoreWindow(IReadOnlyList<InstalledApp>? targetInstalledApps = null)
     {
         _targetInstalledApps = targetInstalledApps;
         InitializeComponent();
+        App.FitToWorkArea(this);
         MappingsGrid.ItemsSource = _mappings;
         ApplicationsGrid.ItemsSource = _applications;
         TargetRoot.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), $"Arca-Recovery-{DateTime.Now:yyyyMMdd-HHmmss}");
     }
 
-    private string CurrentSignature => TargetRoot.Text.Trim() + "|" + (CurrentUserLocations.IsChecked == true) + "|" +
-        (EnvironmentMode.IsChecked == true) + "|" + RestoreApplicationRegistry.IsChecked + "|" + AllowMachineRegistry.IsChecked + "|" +
+    private bool SoftwareMode => EnvironmentMode.IsChecked == true;
+    private bool WriteAppSettings => SoftwareMode && RestoreApplicationRegistry.IsChecked == true;
+    private bool WriteMachineSettings => WriteAppSettings && AllowMachineRegistry.IsChecked == true;
+
+    private string CurrentSignature => TargetRoot.Text.Trim() + "|" +
+        SoftwareMode + "|" + WriteAppSettings + "|" + WriteMachineSettings + "|" +
         string.Join("|", _applications.Select(item => item.ApplicationId + ":" + item.TargetInstallLocation.Trim()));
 
     private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -65,37 +77,72 @@ public partial class RestoreWindow : Window
         if (BodyLayout is null || BodyHeader is null || SourceCard is null || DestinationCard is null || RestoreOptions is null || MappingTabs is null || RequirementsExpander is null) return;
         // Keep a usable table even when optional guidance is expanded. Only the body scrolls;
         // confirmation and execution stay outside its viewport.
-        MappingTabs.MinHeight = RequirementsExpander.IsExpanded ? 330 : 250;
+        MappingTabs.MinHeight = !SoftwareMode ? 170 : RequirementsExpander.IsExpanded ? 340 : 260;
         static double OuterHeight(FrameworkElement element) => element.ActualHeight + element.Margin.Top + element.Margin.Bottom;
         var minimum = Math.Ceiling(OuterHeight(BodyHeader) + OuterHeight(SourceCard) + OuterHeight(DestinationCard) +
-            OuterHeight(RestoreOptions) + MappingTabs.MinHeight);
+            OuterHeight(RestoreOptions) + (MappingTabs.Visibility == Visibility.Visible ? MappingTabs.MinHeight : 160));
         if (Math.Abs(BodyLayout.MinHeight - minimum) > .5) BodyLayout.MinHeight = minimum;
     }
 
-    private void BundleChanged(object sender, TextChangedEventArgs e) => InvalidateBundle();
+    private void BundleChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_operation is not null) return;
+        BundlePassword?.Clear();
+        InvalidateBundle();
+    }
+
     private void PasswordChanged(object sender, RoutedEventArgs e) => InvalidateBundle();
+
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Effects = _operation is null && BackupDrop.GetPath(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Handled = true;
+        if (_operation is not null || BackupDrop.GetPath(e) is not { } path) return;
+        BundlePath.Text = path;
+        BodyScroll.ScrollToTop();
+        LoadButton.Focus();
+    }
+
     private void InvalidateBundle()
     {
         if (MappingsGrid is null || _operation is not null) return;
-        _manifest = null; _mappings.Clear(); _applications.Clear(); _mappingSignature = "";
+        _manifest = null;
+        _verifiedSummary = "";
+        _verificationError = "";
+        _mappedSoftwareMode = false;
+        _hasPrograms = _hasRegistry = _hasMachineRegistry = false;
+        _mappingSignature = "";
+        _mappings.Clear();
+        _applications.Clear();
         ClearRestoreReport();
-        if (ClosedApplications is not null) ClosedApplications.IsChecked = false;
+        ResetConfirmation();
+        ResultDetails.IsExpanded = false;
+        ResultText.Text = string.IsNullOrWhiteSpace(BundlePath.Text)
+            ? "请选择备份文件。" : "请校验当前备份，再确认恢复位置。";
         RefreshReady();
     }
 
-    private void DestinationChanged(object sender, TextChangedEventArgs e) { ResetConfirmation(); RefreshReady(); }
-    private void DestinationOptionChanged(object sender, RoutedEventArgs e)
+    private void DestinationChanged(object sender, TextChangedEventArgs e)
     {
-        if (ModeHint is not null)
-        {
-            var environment = EnvironmentMode.IsChecked == true;
-            TargetRootLabel.Text = environment ? "未匹配资料与恢复日志" : "资料提取根目录";
-            ModeHint.Text = environment ? "安装目录和用户配置分别定位；未备份的配置无法补回。程序列表登记不替代官方安装。" : "仅把备份内容提取到新目录；不登记程序或创建开始菜单入口。";
-            if (IntegrationOptions is not null) IntegrationOptions.IsEnabled = environment;
-        }
         ResetConfirmation();
         RefreshReady();
     }
+
+    private void DestinationOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (ModeHint is null || StartButton is null) return;
+        if (!WriteAppSettings) AllowMachineRegistry.IsChecked = false;
+        ResetConfirmation();
+        RefreshReady();
+    }
+
     private void ReadyChanged(object sender, RoutedEventArgs e) => RefreshReady();
     private void RestoreChoiceChanged(object sender, RoutedEventArgs e) { ResetConfirmation(); RefreshReady(); }
 
@@ -114,25 +161,132 @@ public partial class RestoreWindow : Window
 
     private void RefreshReady()
     {
-        if (StartButton is null || MapButton is null || CurrentUserLocations is null || TargetRoot is null || ClosedApplications is null) return;
-        MapButton.IsEnabled = _manifest is not null && _operation is null;
-        MatchButton.IsEnabled = _manifest is not null && _operation is null && EnvironmentMode.IsChecked == true;
-        ChooseInstallButton.IsEnabled = MatchButton.IsEnabled && ApplicationsGrid.SelectedItem is EnvironmentApplicationItem;
-        var requiresAdministrator = !_isAdministrator && _mappings.Any(RequiresAdministrator);
+        if (StartButton is null || ReadyHint is null || _buildingMappings) return;
+        var idle = _operation is null;
+        var verified = _manifest is not null;
+        var showMappings = verified || _restoreReport.Length > 0;
+        var environment = SoftwareMode;
+        var current = verified && _mappingSignature == CurrentSignature;
+        var pending = environment && _applications.Any(item =>
+            item.ProgramRoots > 0 && item.MatchKind == InstallationMatchKind.NeedsSelection);
+        var requiresAdministrator = current && !_isAdministrator && _mappings.Any(RequiresAdministrator);
+        var selectedSource = !string.IsNullOrWhiteSpace(BundlePath.Text);
+
+        LoadButton.IsEnabled = idle && selectedSource;
+        BeforeVerification.Visibility = showMappings ? Visibility.Collapsed : Visibility.Visible;
+        var failed = _verificationError.Length > 0;
+        BeforeTitle.Text = failed ? "未能载入备份" : selectedSource ? "准备校验备份" : "选择一个备份文件";
+        BeforeHint.Text = failed ? _verificationError : selectedSource
+            ? "需要密码时请先填写，再点击“校验备份”。" : "可以直接将 .arca 文件拖到窗口中。";
+        BeforeHint.SetResourceReference(TextBlock.ForegroundProperty, failed ? "ProblemInk" : "Muted");
+        BeforeHint.ToolTip = failed ? _verificationError : null;
+        if (idle)
+        {
+            PackageStatus.Text = verified ? _verifiedSummary : failed ? "载入失败" : selectedSource ? "等待校验" : "等待选择备份";
+            PackageStatus.SetResourceReference(TextBlock.ForegroundProperty, failed ? "ProblemInk" :
+                _manifest is { CaptureComplete: false } ? "WarningInk" : "AccentInk");
+        }
+        TargetRootLabel.Text = environment ? "日志与未匹配资料" : "文件提取目录";
+        ModeHint.Text = environment
+            ? "将程序和用户配置分别恢复到对应位置。需要驱动或服务时，请先安装原软件。"
+            : "文件保存到所选目录，注册表导出为 JSON。";
+        ConfirmationText.Text = environment
+            ? "我已关闭相关软件，并核对安装目录、数据位置和覆盖方式。"
+            : "我已核对文件提取目录和覆盖方式。";
+        StartButton.Content = environment ? "开始恢复" : "开始提取";
+        MappingTabs.Visibility = showMappings ? Visibility.Visible : Visibility.Collapsed;
+        WriteOptions.Visibility = showMappings ? Visibility.Visible : Visibility.Collapsed;
+        ApplicationsTab.Visibility = environment ? Visibility.Visible : Visibility.Collapsed;
+        if (!environment || MappingTabs.SelectedIndex < 0) MappingTabs.SelectedIndex = environment ? 0 : 1;
+        MapButton.IsEnabled = verified && idle;
+        MatchButton.IsEnabled = verified && idle && environment;
+        ChooseInstallButton.IsEnabled = MatchButton.IsEnabled && ApplicationsGrid.SelectedItem is EnvironmentApplicationItem { ProgramRoots: > 0 };
+        MappingsGrid.IsEnabled = current;
+        CreateStartMenu.Visibility = RegisterApplications.Visibility = _hasPrograms ? Visibility.Visible : Visibility.Collapsed;
+        RestoreApplicationRegistry.Visibility = _hasRegistry ? Visibility.Visible : Visibility.Collapsed;
+        AllowMachineRegistry.Visibility = _hasMachineRegistry ? Visibility.Visible : Visibility.Collapsed;
+        IntegrationOptions.Visibility = environment && (_hasPrograms || _hasRegistry) ? Visibility.Visible : Visibility.Collapsed;
+        RestoreApplicationRegistry.IsEnabled = _hasRegistry;
+        AllowMachineRegistry.IsEnabled = idle && WriteAppSettings && _hasMachineRegistry;
         AdministratorNotice.Visibility = requiresAdministrator ? Visibility.Visible : Visibility.Collapsed;
-        StartButton.IsEnabled = _manifest is not null && _operation is null && _mappings.Count > 0 &&
-            _mappingSignature == CurrentSignature && ClosedApplications.IsChecked == true &&
-            !requiresAdministrator &&
-            (EnvironmentMode.IsChecked != true || _applications.All(item => item.ProgramRoots == 0 || item.MatchKind != InstallationMatchKind.NeedsSelection));
-        if (ReadyHint is not null)
-            ReadyHint.Text = _operation is not null ? "操作进行中，可从左侧取消。" : _manifest is null ? "先在上方校验备份。" :
-                requiresAdministrator ? "先处理管理员权限提示。" : _mappingSignature != CurrentSignature ? "目标已更改，请先更新恢复目标。" :
-                ClosedApplications.IsChecked != true ? "请先完成上方的恢复确认。" : StartButton.IsEnabled ? "已确认，可以开始恢复。" : "请先为待处理的软件选择安装目录。";
+
+        var registryCount = _mappings.Count(item => item.IsRegistry);
+        var writeCount = _mappings.Count(item => item.ApplyRegistry);
+        RegistrySummary.Text = !current || registryCount == 0 ? "" : $"写入 {writeCount} 项 · 导出 {registryCount - writeCount} 项";
+        var hasInvalidTarget = current && _mappings.Any(item => !ValidDestination(item));
+        _registryConflict = current && !hasInvalidTarget && writeCount > 1 ? FindRegistryConflict() : null;
+        ReviewConflict.Visibility = _registryConflict is null ? Visibility.Collapsed : Visibility.Visible;
+        var reason = !idle ? "正在处理，可从左侧取消。" :
+            !verified ? "请先校验备份。" :
+            !current ? "目标已更改，请点击“更新恢复目标”。" :
+            _mappings.Count == 0 ? "备份中没有可恢复的位置。" :
+            pending ? "请给待选择的软件指定安装目录。" :
+            hasInvalidTarget ? (environment ? "请检查文件与注册表目标。" : "所有文件必须放在提取目录内。") :
+            _registryConflict is not null ? "注册表位置重叠，请定位重复设置并取消其中一项的写入。" :
+            requiresAdministrator ? "请更改目标或以管理员身份重开。" : "";
+        ClosedApplications.IsEnabled = reason.Length == 0;
+        StartButton.IsEnabled = reason.Length == 0 && ClosedApplications.IsChecked == true;
+        ReadyHint.Text = reason.Length > 0 ? reason :
+            ClosedApplications.IsChecked != true ? "核对上方内容后，请勾选确认。" :
+            environment ? "可以开始恢复。" : "可以开始提取。";
+        UpdateBodyHeight();
     }
+
+    private RestoreMappingItem? FindRegistryConflict()
+    {
+        var selected = new Dictionary<string, RestoreMappingItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _mappings.Where(mapping => mapping.ApplyRegistry))
+        {
+            // HKCU application settings can refer to one shared branch in both views.
+            string identity;
+            try { identity = RegistryDataStore.CanonicalTargetIdentity(item.TargetPath.Trim(), item.RegistryView); }
+            catch (ArgumentException) { return item; }
+            if (!selected.TryAdd(identity, item)) return item;
+        }
+        foreach (var (identity, item) in selected)
+        {
+            for (var split = identity.LastIndexOf('\\'); split > 0; split = identity.LastIndexOf('\\', split - 1))
+                if (selected.ContainsKey(identity[..split])) return item;
+        }
+        return null;
+    }
+
+    private void ReviewConflict_Click(object sender, RoutedEventArgs e)
+    {
+        if (_registryConflict is not { } item) return;
+        MappingTabs.SelectedIndex = 1;
+        MappingsGrid.SelectedItem = item;
+        MappingsGrid.ScrollIntoView(item);
+        MappingsGrid.BringIntoView();
+        ResultText.Text = $"“{item.Label}”的写入位置与其他选项重叠。取消该行的“写入设置”即可改为导出 JSON。\n{item.TargetPath}";
+    }
+
+    private bool ValidDestination(RestoreMappingItem item)
+    {
+        var path = item.TargetPath.Trim();
+        try
+        {
+            if (item.ApplyRegistry)
+            {
+                if (!WriteAppSettings || !item.CanApplyRegistry) return false;
+                RegistryDataStore.ValidatePath(path, WriteMachineSettings);
+                return true;
+            }
+            return PathPolicy.IsLocalAbsolute(path) && (SoftwareMode || PathPolicy.IsWithin(path, TargetRoot.Text.Trim()));
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsMachineBranch(string path) =>
+        path.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith("HKEY_LOCAL_MACHINE\\", StringComparison.OrdinalIgnoreCase);
 
     private bool RequiresAdministrator(RestoreMappingItem item)
     {
-        if (item.ApplyRegistry) return item.TargetPath.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase) || item.TargetPath.StartsWith("HKEY_LOCAL_MACHINE\\", StringComparison.OrdinalIgnoreCase);
+        if (item.ApplyRegistry) return IsMachineBranch(item.TargetPath.Trim());
         try { return PathPolicy.IsLocalAbsolute(item.TargetPath) && _paths.Roots.Any(pair => pair.Key is "ProgramFiles" or "ProgramFilesX86" && PathPolicy.IsWithin(item.TargetPath, pair.Value)); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException) { return false; }
     }
@@ -179,7 +333,10 @@ public partial class RestoreWindow : Window
         MappingTabs.IsEnabled = false; RestoreOptions.IsEnabled = false;
         KeepExisting.IsEnabled = false; ReplaceExisting.IsEnabled = false;
         AllowMachineRegistry.IsEnabled = false; ClosedApplications.IsEnabled = false;
-        StartButton.IsEnabled = false; CancelButton.Content = cancelLabel;
+        StartButton.IsEnabled = false;
+        CancelButton.Content = cancelLabel;
+        PackageStatus.Text = "正在处理…";
+        PackageStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentInk");
         CancelButton.ToolTip = "请求取消当前操作；已写入内容和恢复日志会保留。";
         ReadyHint.Text = "操作进行中，可从左侧取消。";
         TransferProgressBar.Visibility = Visibility.Visible;
@@ -194,7 +351,7 @@ public partial class RestoreWindow : Window
         MappingTabs.IsEnabled = true; RestoreOptions.IsEnabled = true;
         KeepExisting.IsEnabled = true; ReplaceExisting.IsEnabled = true;
         AllowMachineRegistry.IsEnabled = true; ClosedApplications.IsEnabled = true;
-        CancelButton.Content = "← 返回主界面"; CancelButton.IsEnabled = true;
+        CancelButton.Content = "返回主界面"; CancelButton.IsEnabled = true;
         CancelButton.ToolTip = "关闭此恢复窗口，返回 Arca 主界面。";
         TransferProgressBar.Visibility = Visibility.Collapsed;
         RefreshReady();
@@ -207,7 +364,8 @@ public partial class RestoreWindow : Window
         return _progress = new CoalescedTransferProgress(Dispatcher, value =>
         {
             if (operation is null || !ReferenceEquals(_operation, operation) || operation.IsCancellationRequested) return;
-            ResultText.Text = $"{value.Stage}\n{value.CurrentItem}\n已处理 {value.FilesCompleted:N0} 个文件 · {SizeEstimate.FormatBytes(value.BytesCompleted)}";
+            PackageStatus.Text = $"{value.Stage} · {value.FilesCompleted:N0} 项 · {SizeEstimate.FormatBytes(value.BytesCompleted)}";
+            ResultText.Text = $"{value.Stage}\n{value.CurrentItem}\n已处理 {value.FilesCompleted:N0} 项 · {SizeEstimate.FormatBytes(value.BytesCompleted)}";
         });
     }
 
@@ -224,24 +382,41 @@ public partial class RestoreWindow : Window
     private async void Load_Click(object sender, RoutedEventArgs e)
     {
         if (_operation is not null) return;
-        _manifest = null; _mappings.Clear(); _applications.Clear(); _mappingSignature = "";
-        ResetConfirmation();
+        InvalidateBundle();
         ResultDetails.IsExpanded = false;
         var token = StartOperation("取消校验");
+        BeforeTitle.Text = "正在校验备份";
+        BeforeHint.Text = "正在读取清单并核对备份中的文件。";
         try
         {
             ResultText.Text = "正在读取并校验数据包，此时不会写入恢复目标…";
             using var bundle = await BundleStore.OpenAsync(BundlePath.Text.Trim(), BundlePassword.Password.Length == 0 ? null : BundlePassword.Password, token);
             await BundleStore.VerifyAsync(bundle, CreateProgress(), token);
             token.ThrowIfCancellationRequested();
-            _manifest = bundle.Manifest;
             if (_targetInstalledApps is null)
+            {
+                _inventoryWarnings.Clear();
                 _targetInstalledApps = await Task.Run(() => InstalledAppsReader.Read(_inventoryWarnings, token), token);
+            }
+            token.ThrowIfCancellationRequested();
+            _manifest = bundle.Manifest;
+            var state = _manifest.CaptureComplete ? "校验通过" : "备份不完整";
+            _verifiedSummary = $"{state} · {_manifest.Applications.Count:N0} 个软件 · {_manifest.Roots.Count:N0} 个位置";
             BuildMappings();
-            ResultText.Text = DescribeBundle(_manifest) + string.Join("\n", _applications.SelectMany(item => item.Requirements));
+            ResultText.Text = DescribeBundle(_manifest) + string.Join("\n", _applications.SelectMany(item => item.Requirements).Distinct());
+            ResultDetails.IsExpanded = !_manifest.CaptureComplete;
         }
         catch (OperationCanceledException) { ResultText.Text = "校验已取消，未执行恢复。"; }
-        catch (Exception ex) { _manifest = null; _mappings.Clear(); ResultText.Text = $"无法校验数据包：{ex.Message}\n未执行恢复。"; ResultDetails.IsExpanded = true; }
+        catch (Exception ex)
+        {
+            _manifest = null;
+            _applications.Clear();
+            _mappings.Clear();
+            _mappingSignature = "";
+            _verificationError = ex.Message;
+            ResultText.Text = $"载入备份时遇到问题。{ex.Message}";
+            ResultDetails.IsExpanded = true;
+        }
         finally { EndOperation(); }
     }
 
@@ -256,40 +431,68 @@ public partial class RestoreWindow : Window
     {
         if (_manifest is null) return;
         if (!PathPolicy.IsLocalAbsolute(TargetRoot.Text.Trim())) throw new ArgumentException("恢复根目录需要使用本地绝对路径。");
-        var environment = EnvironmentMode.IsChecked == true;
+        var environment = SoftwareMode;
+        var rootPath = TargetRoot.Text.Trim();
         var overrides = _applications.Where(item => item.IsEdited && !string.IsNullOrWhiteSpace(item.TargetInstallLocation))
             .ToDictionary(item => item.ApplicationId, item => item.TargetInstallLocation.Trim());
-        var plan = environment ? EnvironmentRestorePlanner.CreatePlan(_manifest, TargetRoot.Text.Trim(), _targetInstalledApps ?? [], installOverrides: overrides,
-            restoreApplicationRegistry: RestoreApplicationRegistry.IsChecked == true, allowMachineRegistry: AllowMachineRegistry.IsChecked == true) : null;
-        var mappings = plan?.Mappings ?? RestorePlanner.CreateMappings(_manifest, TargetRoot.Text.Trim(), CurrentUserLocations.IsChecked == true);
+        var plan = environment ? EnvironmentRestorePlanner.CreatePlan(_manifest, rootPath, _targetInstalledApps ?? [],
+            installOverrides: overrides, restoreApplicationRegistry: WriteAppSettings, allowMachineRegistry: WriteMachineSettings) : null;
+        var exports = RestorePlanner.CreateMappings(_manifest, rootPath);
+        var exportPaths = exports.ToDictionary(mapping => mapping.RootId, mapping => mapping.TargetPath);
+        var roots = _manifest.Roots.ToDictionary(root => root.Id);
+        var apps = _manifest.Applications.ToDictionary(item => item.Application.Id);
+        var details = plan?.Details.ToDictionary(item => item.RootId);
         var selected = (ApplicationsGrid.SelectedItem as EnvironmentApplicationItem)?.ApplicationId;
+        var previousLocations = _mappings.ToDictionary(item => item.RootId);
+        var reuseEdits = environment && _mappedSoftwareMode;
+        var nextMappings = new List<RestoreMappingItem>();
+
+        foreach (var mapping in plan?.Mappings ?? exports)
+        {
+            var root = roots[mapping.RootId];
+            var detail = details?.GetValueOrDefault(root.Id);
+            var label = apps[root.ApplicationId].Application.Name;
+            var reason = detail?.Reason ?? "提取到所选目录。";
+            if (detail?.RequiresAdministrator == true) reason += " 此位置通常需要管理员权限。";
+            var item = new RestoreMappingItem(mapping, root, label, reason, exportPaths[root.Id],
+                allowRegistry: environment && WriteAppSettings && mapping.ApplyRegistry);
+            if (reuseEdits && previousLocations.TryGetValue(mapping.RootId, out var previous))
+                item.KeepReviewedEdits(previous);
+            item.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(RestoreMappingItem.ApplyRegistry) or nameof(RestoreMappingItem.TargetPath))
+                {
+                    ResetConfirmation();
+                    RefreshReady();
+                }
+            };
+            nextMappings.Add(item);
+        }
+
         _buildingMappings = true;
         try
         {
             _applications.Clear();
             foreach (var application in plan?.Applications ?? [])
             {
-                var item = new EnvironmentApplicationItem(application);
-                item.PropertyChanged += (_, _) => { if (!_buildingMappings) { ResetConfirmation(); RefreshReady(); } };
-                _applications.Add(item);
+                var entry = new EnvironmentApplicationItem(application);
+                entry.PropertyChanged += (_, _) => { if (!_buildingMappings) { ResetConfirmation(); RefreshReady(); } };
+                _applications.Add(entry);
             }
+            _mappings.Clear();
+            foreach (var item in nextMappings) _mappings.Add(item);
+            _hasPrograms = _applications.Any(item => item.ProgramRoots > 0);
+            _hasRegistry = _mappings.Any(item => item.IsRegistry);
+            _hasMachineRegistry = _mappings.Any(item => item.IsRegistry && IsMachineBranch(item.SourcePath));
+            ApplicationsGrid.SelectedItem = _applications.FirstOrDefault(item => item.ApplicationId == selected) ?? _applications.FirstOrDefault();
+            var pending = _applications.Count(item => item.MatchKind == InstallationMatchKind.NeedsSelection && item.ProgramRoots > 0);
+            InventoryStatus.Text = pending > 0 ? $"请为 {pending} 个软件选择安装目录" :
+                $"已匹配 {_applications.Count(item => item.MatchKind == InstallationMatchKind.Installed)} 个本机安装 · 共 {_applications.Count} 个软件";
+            if (environment != _mappedSoftwareMode || !environment) MappingTabs.SelectedIndex = environment ? 0 : 1;
+            _mappedSoftwareMode = environment;
+            _mappingSignature = CurrentSignature;
         }
         finally { _buildingMappings = false; }
-        _mappings.Clear();
-        foreach (var mapping in mappings)
-        {
-            var root = _manifest.Roots.Single(item => item.Id == mapping.RootId);
-            var application = _manifest.Applications.FirstOrDefault(item => item.Application.Id == root.ApplicationId);
-            var detail = plan?.Details.First(item => item.RootId == root.Id);
-            var item = new RestoreMappingItem(mapping, root, application?.Application.Name ?? root.ApplicationId,
-                (detail?.Reason ?? "提取到所选新目录。") + (detail?.RequiresAdministrator == true ? " 此位置通常需要管理员权限。" : ""));
-            item.PropertyChanged += (_, _) => { ResetConfirmation(); RefreshReady(); };
-            _mappings.Add(item);
-        }
-        ApplicationsGrid.SelectedItem = _applications.FirstOrDefault(item => item.ApplicationId == selected) ?? _applications.FirstOrDefault();
-        InventoryStatus.Text = environment ? $"本机 {_targetInstalledApps?.Count ?? 0} 条安装记录 · {_applications.Count(item => item.MatchKind == InstallationMatchKind.NeedsSelection && item.ProgramRoots > 0)} 个目录待选择" : "资料提取模式；查看‘文件与注册表目标’。";
-        if (!environment) MappingTabs.SelectedIndex = 1;
-        _mappingSignature = CurrentSignature;
         RefreshReady();
     }
 
@@ -355,7 +558,14 @@ public partial class RestoreWindow : Window
         }
         if (!ApplicationsGrid.CommitEdit(DataGridEditingUnit.Cell, true) || !ApplicationsGrid.CommitEdit(DataGridEditingUnit.Row, true) || _mappingSignature != CurrentSignature || !StartButton.IsEnabled)
         { ResultText.Text = "安装目录已更改，请先更新恢复目标，并为待选择的软件指定目录。"; return; }
-        var token = StartOperation("停止恢复");
+        if (_mappings.Any(item => !ValidDestination(item)))
+        {
+            ResultText.Text = "请核对文件与注册表目标。提取的文件需保存在所选目录内。";
+            ResultDetails.IsExpanded = true;
+            ResetConfirmation();
+            return;
+        }
+        var token = StartOperation(SoftwareMode ? "停止恢复" : "停止提取");
         try
         {
             var journal = Path.Combine(Path.GetFullPath(TargetRoot.Text.Trim()), $"Arca-RestoreJournal-{Guid.NewGuid():N}");
@@ -364,9 +574,9 @@ public partial class RestoreWindow : Window
                 BundleDirectory = BundlePath.Text.Trim(), Password = BundlePassword.Password.Length == 0 ? null : BundlePassword.Password,
                 Mappings = _mappings.Select(item => new RestoreMapping(item.RootId, item.TargetPath.Trim(), item.ApplyRegistry)).ToList(),
                 ConflictPolicy = ReplaceExisting.IsChecked == true ? RestoreConflictPolicy.ReplaceWithRollback : RestoreConflictPolicy.KeepExisting,
-                AllowMachineRegistry = AllowMachineRegistry.IsChecked == true, JournalDirectory = journal, ApplicationsClosed = true,
+                AllowMachineRegistry = WriteMachineSettings, JournalDirectory = journal, ApplicationsClosed = true,
                 RemapRegistryPaths = EnvironmentMode.IsChecked == true,
-                WindowsIntegration = EnvironmentMode.IsChecked == true ? new WindowsIntegrationOptions
+                WindowsIntegration = SoftwareMode && _hasPrograms ? new WindowsIntegrationOptions
                 { CreateStartMenu = CreateStartMenu.IsChecked == true, RegisterApplications = RegisterApplications.IsChecked == true } : null
             }, CreateProgress(), token);
             ShowRestoreReport(result);
@@ -379,8 +589,9 @@ public partial class RestoreWindow : Window
     private void ShowRestoreReport(RestoreResult result)
     {
         var output = new StringBuilder(result.Completed ? "已选内容恢复完成。" : "恢复未完全完成，请先处理下方问题。");
+        if (!SoftwareMode) output.AppendLine().Append($"提取目录：{TargetRoot.Text.Trim()}");
         output.AppendLine().AppendLine($"已恢复 {result.RestoredFiles:N0} 个文件 · {SizeEstimate.FormatBytes(result.BytesRestored)}");
-        if (EnvironmentMode.IsChecked == true)
+        if (SoftwareMode)
         {
             var menus = result.Issues.Count(issue => issue.Code == "StartMenuReady");
             var registrations = result.Issues.Count(issue => issue.Code is "ApplicationRegistrationCreated" or "InstalledRegistrationKept");
@@ -388,9 +599,9 @@ public partial class RestoreWindow : Window
             var appPaths = result.Issues.Count(issue => issue.Code is "AppPathCreated" or "AppPathKept");
             var appPathsVerified = result.Issues.Count(issue => issue.Code == "AppPathVerified");
             var registryVerified = result.Issues.Count(issue => issue.Code == "RegistryRestoreVerified");
-            output.AppendLine("开始菜单：" + (CreateStartMenu.IsChecked == true ? $"{menus} 个软件的入口已处理" : "未选择") +
-                "；程序列表：" + (RegisterApplications.IsChecked == true ? $"{registrations} 个软件已登记或保留现有登记" : "未选择") + "。");
-            if (RegisterApplications.IsChecked == true) output.AppendLine($"App Paths：{appPaths} 个程序入口已登记或核对保留。");
+            output.AppendLine("开始菜单：" + (_hasPrograms && CreateStartMenu.IsChecked == true ? $"{menus} 个软件的入口已处理" : "未选择") +
+                "；程序列表：" + (_hasPrograms && RegisterApplications.IsChecked == true ? $"{registrations} 个软件已登记或保留现有登记" : "未选择") + "。");
+            if (_hasPrograms && RegisterApplications.IsChecked == true) output.AppendLine($"App Paths：{appPaths} 个程序入口已登记或核对保留。");
             if (RegisterApplications.IsChecked == true && (registrationVerified > 0 || appPathsVerified > 0))
                 output.AppendLine($"写入后核对：程序列表 {registrationVerified} 项 · App Paths {appPathsVerified} 项。");
             if (RestoreApplicationRegistry.IsChecked == true && registryVerified > 0)
@@ -410,10 +621,17 @@ public partial class RestoreWindow : Window
             output.AppendLine().AppendLine("处理记录与说明");
             foreach (var issue in notices) output.AppendLine($"[{issue.Code}] {issue.Path}\n{issue.Message}");
         }
-        output.AppendLine().AppendLine(result.Completed
-            ? "已选文件与入口处理完成。请实际启动软件，打开原有资料并核对设置；服务、驱动、MSI 和 COM 依赖仍需匹配版本的官方安装器。"
-            : "本次恢复尚未完成。请先处理上述错误，再重试恢复；不能仅凭已复制的文件判断软件可用。");
-        SetRestoreReport(output.ToString(), result.JournalPath);
+        if (!result.Completed)
+            output.AppendLine().AppendLine("请先处理上述问题，再重试未完成的内容。");
+        else if (!SoftwareMode)
+            output.AppendLine().AppendLine("请在提取目录中核对文件。注册表快照已按所选范围导出为 JSON。");
+        else
+            output.AppendLine().AppendLine("请打开原有资料并核对设置。依赖服务、驱动、MSI 或 COM 的软件仍需使用官方安装器。");
+        SetRestoreReport(output.ToString(), result.JournalPath, success: result.Completed,
+            allowUndo: result.RestoredFiles > 0 || result.Issues.Any(issue => issue.Code == "RegistryRestoreVerified"));
+        ResultHeadline.Text = result.Completed
+            ? $"{(SoftwareMode ? "恢复" : "提取")}完成 · 写入 {result.RestoredFiles:N0} 个文件"
+            : $"{errors.Count:N0} 个问题待处理 · 写入 {result.RestoredFiles:N0} 个文件";
     }
 
     private void ClearRestoreReport()
@@ -423,7 +641,7 @@ public partial class RestoreWindow : Window
         if (RollbackButton is not null) RollbackButton.IsEnabled = false;
     }
 
-    private void SetRestoreReport(string text, string journalPath)
+    private void SetRestoreReport(string text, string journalPath, bool success = false, bool allowUndo = false)
     {
         _journalPath = journalPath;
         var version = typeof(RestoreWindow).Assembly.GetName().Version;
@@ -431,9 +649,13 @@ public partial class RestoreWindow : Window
         ResultText.Text = text;
         ReportActions.Visibility = Visibility.Visible;
         OpenJournalButton.IsEnabled = !string.IsNullOrWhiteSpace(journalPath) && File.Exists(journalPath);
-        RollbackButton.IsEnabled = OpenJournalButton.IsEnabled;
+        RollbackButton.IsEnabled = allowUndo && OpenJournalButton.IsEnabled;
+        ResultHeadline.Text = text.Split('\n', 2)[0].Trim();
+        ResultHeadline.SetResourceReference(TextBlock.ForegroundProperty, success ? "AccentInk" : "ProblemInk");
+        ResultText.ScrollToHome();
         ResultDetails.IsExpanded = true;
         ClosedApplications.IsChecked = false;
+        RefreshReady();
     }
 
     private void CopyReport_Click(object sender, RoutedEventArgs e)
@@ -474,22 +696,27 @@ public partial class RestoreWindow : Window
     private async void Rollback_Click(object sender, RoutedEventArgs e)
     {
         if (_operation is not null || string.IsNullOrWhiteSpace(_journalPath) || !File.Exists(_journalPath)) return;
+        if (!RollbackButton.IsEnabled) return;
         var journalPath = _journalPath;
-        var token = StartOperation("正在检查并撤销本次恢复");
+        const string message = "请先关闭相关软件。撤销会移除本次新建的文件，并尝试恢复覆盖前的文件与应用设置。\n\n" +
+            "已修改的内容会保留。开始菜单、程序列表和 App Paths 登记仍会保留。\n\n确定撤销本次文件和设置更改吗？";
+        if (MessageBox.Show(this, message, "撤销文件与设置", MessageBoxButton.YesNo,
+            MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var token = StartOperation("停止撤销");
         try
         {
-            var result = await RestoreRollback.RollbackAsync(journalPath, token);
-            var output = new StringBuilder(result.Completed ? "本次恢复已撤销。" : "撤销未完全完成，请处理下列问题。");
+            var result = await Task.Run(() => RestoreRollback.RollbackAsync(journalPath, token), token);
+            var output = new StringBuilder(result.Completed ? "已处理本次文件和设置撤销。" : "撤销未完全完成，请处理下列问题。");
             output.AppendLine().AppendLine($"已回滚 {result.FilesRolledBack:N0} 个项目");
             output.AppendLine($"原恢复日志：{journalPath}");
             output.AppendLine($"回滚结果：{result.JournalPath}");
             foreach (var issue in result.Issues) output.AppendLine($"[{issue.Code}] {issue.Path}\n{issue.Message}");
             output.AppendLine(result.Completed
-                ? "目标文件已恢复到本次操作前的状态。请重新核对资料和软件设置。"
+                ? "请核对文件和应用设置，开始菜单与程序登记需要单独检查。"
                 : "发生冲突的目标保持原样，请根据报告逐项核对；已经成功回滚的项目已写入结果日志。");
-            SetRestoreReport(output.ToString(), journalPath);
+            SetRestoreReport(output.ToString(), journalPath, success: result.Completed);
         }
-        catch (OperationCanceledException) { SetRestoreReport("撤销已取消。已处理项目和结果日志会保留，请重新核对目标。", journalPath); }
+        catch (OperationCanceledException) { SetRestoreReport("撤销已取消。部分项目可能已经撤销，请核对目标和原恢复日志。", journalPath); }
         catch (Exception exception) { SetRestoreReport($"撤销未完成：{exception.Message}\n类型：{exception.GetType().Name} · HResult：0x{exception.HResult:X8}", journalPath); }
         finally { EndOperation(); }
     }
@@ -509,34 +736,74 @@ public partial class RestoreWindow : Window
 
 public sealed class RestoreMappingItem : ObservableObject
 {
-    private string _targetPath;
-    private bool _applyRegistry;
+    private readonly string _originalTarget;
+    private readonly string _initialExport;
+    private readonly string _initialRegistry;
+    private readonly string _reason;
     private string _exportPath;
     private string _registryPath;
-    public RestoreMappingItem(RestoreMapping mapping, BackupRoot root, string applicationName, string mappingReason = "")
+    private bool _applyRegistry;
+    private bool _modeEdited;
+
+    public RestoreMappingItem(RestoreMapping mapping, BackupRoot root, string applicationName, string mappingReason = "",
+        string? exportPath = null, bool allowRegistry = true)
     {
-        MappingReason = mappingReason;
-        RootId = root.Id; Label = applicationName + " · " + root.Source.Label; SourcePath = root.Source.Path;
-        _targetPath = mapping.TargetPath; _exportPath = mapping.TargetPath; _registryPath = root.Source.Path;
-        _applyRegistry = mapping.ApplyRegistry; CanApplyRegistry = root.Source.Kind == AssociationKind.Registry;
+        RootId = root.Id;
+        Label = applicationName + " · " + root.Source.Label;
+        SourcePath = root.Source.Path;
+        IsRegistry = root.Source.Kind == AssociationKind.Registry;
+        RegistryView = root.Source.RegistryView;
+        CanApplyRegistry = IsRegistry && allowRegistry;
+        _originalTarget = mapping.TargetPath;
+        _initialExport = mapping.ApplyRegistry ? exportPath ?? "" : mapping.TargetPath;
+        _initialRegistry = mapping.ApplyRegistry ? mapping.TargetPath : root.Source.Path;
+        _exportPath = _initialExport;
+        _registryPath = _initialRegistry;
+        _applyRegistry = CanApplyRegistry && mapping.ApplyRegistry;
+        _reason = mappingReason;
     }
+
     public string RootId { get; }
-    public string MappingReason { get; }
     public string Label { get; }
     public string SourcePath { get; }
+    public bool IsRegistry { get; }
+    public string RegistryView { get; }
     public bool CanApplyRegistry { get; }
-    public string TargetPath { get => _targetPath; set => Set(ref _targetPath, value); }
+    public string MappingReason => CanApplyRegistry
+        ? ApplyRegistry ? "写入应用注册表，保留原有值类型。" : "导出 JSON 文件，供核对设置。"
+        : _reason;
+    public string TargetPath
+    {
+        get => _applyRegistry ? _registryPath : _exportPath;
+        set
+        {
+            if (_applyRegistry) Set(ref _registryPath, value);
+            else Set(ref _exportPath, value);
+        }
+    }
+
     public bool ApplyRegistry
     {
         get => _applyRegistry;
         set
         {
             if (!CanApplyRegistry || _applyRegistry == value) return;
-            if (_applyRegistry) _registryPath = TargetPath;
-            else _exportPath = TargetPath;
+            _modeEdited = true;
             Set(ref _applyRegistry, value);
-            TargetPath = value ? _registryPath : _exportPath;
+            Raise(nameof(TargetPath));
+            Raise(nameof(MappingReason));
         }
+    }
+
+    // Keep individually reviewed settings on a refresh. A new install root takes
+    // precedence over file destinations derived from the previous installation.
+    public void KeepReviewedEdits(RestoreMappingItem previous)
+    {
+        if (RootId != previous.RootId || IsRegistry != previous.IsRegistry) return;
+        if (!IsRegistry && !string.Equals(_originalTarget, previous._originalTarget, StringComparison.OrdinalIgnoreCase)) return;
+        if (previous._exportPath != previous._initialExport) _exportPath = previous._exportPath;
+        if (CanApplyRegistry && previous._registryPath != previous._initialRegistry) _registryPath = previous._registryPath;
+        if (CanApplyRegistry && previous._modeEdited) ApplyRegistry = previous.ApplyRegistry;
     }
 }
 
@@ -548,12 +815,12 @@ public sealed class EnvironmentApplicationItem(EnvironmentApplicationPlan plan) 
     public int ProgramRoots => plan.ProgramRoots;
     public InstallationMatchKind MatchKind => plan.MatchKind;
     public string MatchReason => plan.MatchReason;
-    public string MatchLabel => plan.MatchKind switch
+    public string MatchLabel => plan.ProgramRoots == 0 ? "仅配置与资料" : plan.MatchKind switch
     { InstallationMatchKind.Installed => "已匹配本机安装", InstallationMatchKind.Manual => "已手动指定", InstallationMatchKind.StandardLocation => "建议安装位置", _ => "需要选择目录" };
     public string ScopeSummary => $"程序 {plan.ProgramRoots} · 配置 {plan.ConfigurationRoots} · 注册表 {plan.RegistryRoots}" +
         (plan.ProgramRoots > 0 && plan.ConfigurationRoots == 0 && plan.RegistryRoots == 0 ? " · 仅程序目录" : "");
     public List<string> Requirements => plan.Requirements;
-    public bool IsEdited { get; set; }
+    public bool IsEdited { get; set; } = plan.MatchKind == InstallationMatchKind.Manual;
     public string TargetInstallLocation
     {
         get => _targetInstallLocation;
