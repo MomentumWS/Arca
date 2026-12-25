@@ -151,14 +151,14 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             {
                 stage = "安装 " + previous.Version;
                 attempted.Add(previous.ProductCode);
-                ExecuteMsi("install-old", ["/i", previous.Path, "INSTALLDIR=" + install]);
+                ExecuteMsi("install-old", "/i", previous.Path, selectFolder: true);
                 VerifyInstalled(previous);
                 Pass($"{previous.Version} 安装：文件、当前用户程序登记、安装目录与开始菜单均匹配。");
             }
             stage = previous is null ? "安装 " + version : "升级至 " + version;
             attempted.Add(current.ProductCode);
             // On upgrade, AppSearch must find the previously chosen non-default folder.
-            ExecuteMsi("install-new", previous is null ? ["/i", current.Path, "INSTALLDIR=" + install] : ["/i", current.Path]);
+            ExecuteMsi("install-new", "/i", current.Path, selectFolder: previous is null);
             VerifyInstalled(current);
             var related = Native.Related(UpgradeCode);
             if (related.Count != 1 || related[0] != current.ProductCode) throw new InvalidDataException("升级后产品登记不唯一，或旧产品未移除。");
@@ -175,14 +175,14 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             var retained = Path.Combine(root, "retained-Arca.dll");
             File.Move(original, retained); // Only a previously hash-verified file in this GUID test installation.
             if (File.Exists(original)) throw new IOException("测试文件未成功移走。");
-            ExecuteMsi("repair", ["/famus", current.ProductCode]);
+            ExecuteMsi("repair", "/famus", current.ProductCode);
             VerifyInstalled(current);
             if (File.ReadAllText(sentinel) != sentinelText) throw new InvalidDataException("修复改变了自建资料。");
             Pass("原生 MSI 修复通过：移走的 Arca.dll 已恢复，全部文件哈希及自建资料正确。");
 
             stage = "卸载测试";
             AssertOwnedProduct(current.ProductCode);
-            ExecuteMsi("uninstall", ["/x", current.ProductCode]);
+            ExecuteMsi("uninstall", "/x", current.ProductCode);
             if (Native.Related(UpgradeCode).Count != 0 || Native.ProductInfo(current.ProductCode, "ProductName") is not null) throw new InvalidDataException("卸载后 Windows Installer 产品登记仍存在。");
             if (File.Exists(link)) throw new InvalidDataException("卸载后开始菜单入口仍存在。");
             foreach (var file in current.Files) if (File.Exists(Path.Combine(install, file.Relative))) throw new InvalidDataException("卸载后安装文件仍存在：" + file.Relative);
@@ -208,7 +208,7 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
                     {
                         if (Native.ProductInfo(code, "ProductName") is null) continue;
                         AssertOwnedProduct(code);
-                        ExecuteMsi("failure-cleanup-" + code.Trim('{', '}'), ["/x", code]);
+                        ExecuteMsi("failure-cleanup-" + code.Trim('{', '}'), "/x", code);
                         Log("仅卸载本次 GUID 目录的测试产品：" + code);
                     }
                     catch (Exception cleanup) { Log("清理未完成，需人工查看本次证据目录：" + cleanup.Message); }
@@ -248,15 +248,23 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
         if (!attempted.Contains(code) || !Same(Native.ProductInfo(code, "InstallLocation") ?? "", install)) throw new InvalidDataException("拒绝操作：产品安装位置不属于本次 GUID 测试目录：" + code);
         AssertTree(install, root);
     }
-    private void ExecuteMsi(string label, string[] arguments)
+    private void ExecuteMsi(string label, string action, string packageOrProduct, bool selectFolder = false)
     {
         if (!CheckEnvironment().Allowed) throw new InvalidOperationException("验收环境检查失败。");
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var arg in arguments.Concat(new[] { "/qn", "/norestart", "/l*v", Path.Combine(root, label + ".log") })) info.ArgumentList.Add(arg);
+        // Windows Installer parses PROPERTY="value with spaces" itself. ArgumentList would
+        // surround the entire assignment with quotes, which opens the usage dialog on Windows.
+        var logPath = Path.Combine(root, label + ".log");
+        if (action is not ("/i" or "/x" or "/famus") || packageOrProduct.Contains('"') ||
+            install.Contains('"') || logPath.Contains('"')) throw new ArgumentException("无效的 Windows Installer 参数。");
+        info.Arguments = $"{action} \"{packageOrProduct}\" /qn /norestart /l*v! \"{logPath}\"" +
+            (selectFolder ? $" INSTALLDIR=\"{install}\"" : "");
         Log("执行阶段：" + stage + "；MSI 日志：" + label + ".log");
         using var process = Process.Start(info) ?? throw new IOException("无法启动系统 msiexec。");
         inFlight = true;
-        if (!process.WaitForExit(10 * 60 * 1000)) throw new TimeoutException("msiexec 超过十分钟仍未结束；不终止安装器，不继续其他修改。");
+        var timeout = hostedScenario is null ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(2);
+        if (!process.WaitForExit(timeout))
+            throw new TimeoutException($"msiexec {timeout.TotalMinutes} 分钟未结束，日志已创建={File.Exists(logPath)}。不继续其他修改。");
         inFlight = false;
         operations.Add(new { Stage = stage, Label = label, ExitCode = process.ExitCode }); Save();
         if (process.ExitCode != 0) throw new IOException("msiexec 返回 " + process.ExitCode + "；阶段 " + stage + "。3010/1641 也不能在未重启验收前判为通过。");

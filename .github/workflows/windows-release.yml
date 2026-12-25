@@ -78,6 +78,11 @@ jobs:
                 Get-ChildItem -LiteralPath $lab -Filter results.txt -Recurse | Get-Content
                 Get-ChildItem -LiteralPath $lab -Filter *.log -Recurse |
                   Select-String 'Return value 3|^Error [0-9]+' -Context 4,1 | Select-Object -First 10
+                Get-ChildItem -LiteralPath $lab -Filter *.log -Recurse | ForEach-Object {
+                  Write-Output $_.Name
+                  Select-String -LiteralPath $_.FullName -Pattern '^Action (start|ended)|MainEngineThread is returning|Installation (success|failed)' |
+                    Select-Object -Last 8 | ForEach-Object { $_.Line }
+                }
               }
               throw "Windows Installer check failed ($scenario)."
             }
