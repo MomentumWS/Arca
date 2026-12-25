@@ -1,20 +1,20 @@
 # 软件位置发现清单
 
-栖迁 Arca v0.5 规则库包含 22 条软件规则，用于识别配置、数据和注册表位置。下表中的“支持”指位置发现能力；所有规则的验证标识均为 `discovery-only`，尚未针对这些真实软件完成跨电脑迁移验收。通用备份与恢复引擎已实现，但不自动提升软件规则的验证等级。
+栖迁 Arca 1.2.0 提供 22 条规则，帮助定位程序的配置、数据和注册表。所有规则当前均标记为 `discovery-only`。下表列出查找范围与已知限制，真实软件能否在新电脑上运行还需要按版本和安装方式验证。
 
 ## 如何理解发现结果
 
-- **命中软件规则**：安装记录符合规则的名称与发布商条件，不表示所有文件已经找到。
-- **位置存在**：该目录、文件或注册表键可以检查；不表示内容已经备份或能在另一台电脑上直接使用。
-- **默认建议**：只有规则标记为建议、且实际位置存在的关联项才默认勾选。桌面软件条目本身仍需用户选择；名称候选项默认不勾选。创建备份时默认的“全部已发现范围”会纳入更多已发现位置，请重新核对范围；也可改用手动勾选范围。
-- **版本或多配置文件目录**：仅在指定父目录内匹配一级子目录，再检查规则指定的位置。旧版本、闲置配置文件可能同时保留，仍需确认当前生效位置及恢复目标。
-- **32/64 位注册表视图**：它们是需要检查的位置模板，不等于两个独立配置。在共享位置，两种视图可能指向相同设置；扫描只检查键是否存在，备份时读取带类型设置。v0.5 软件恢复模式默认选择允许的应用用户设置，机器级分支另需允许；CLI 和资料提取模式默认导出 JSON。
+- **命中软件规则** 表示安装记录符合相应的名称和发布商条件。位置存在时，仍需检查该位置是否包含所需内容。
+- **桌面选择** 默认包含所选软件的可用位置，包括名称推测的候选位置。请核对关联依据并取消无关项。手动排除位置后，创建备份时默认保留你的选择。切换“包含全部已发现内容”会重新纳入更多位置。
+- **规则建议** 对应桌面的“按建议勾选”和 CLI 扫描导出的计划。建议位置必须实际存在才能选中。自定义项目、素材或其他资料可手动添加。
+- **多版本和多配置文件** 只在指定父目录内展开一级子目录。请确认正在使用的配置，避免把闲置版本当成当前版本。
+- **32/64 位注册表视图** 可能指向同一设置。软件恢复模式默认选中允许的用户设置，机器级设置需单独允许。遇到重叠时可用“定位重复设置”找出重复项并改为导出 JSON。CLI 和“仅提取文件”只导出 JSON。
 
 规则会列出默认位置和已知限制。自定义目录、命令行参数、企业策略、其他用户配置、商店版本及便携模式可能改变实际位置，不能因为默认位置缺失就认定没有用户数据。具体匹配条件、路径模板和参考来源见每行的规则文件。
 
 ## PDF 工具
 
-| 软件与规则 ID | 发现范围 | 默认建议 | 主要限制 | 规则与官方依据 |
+| 软件与规则 ID | 发现范围 | 规则建议 | 主要限制 | 规则与官方依据 |
 |---|---|---|---|---|
 | PDFelement 9 · `wondershare.pdfelement-9` | Roaming 与 ProgramData 下的 Wondershare/PDFelement9，产品专属 HKLM 32/64 位分支 | 两个数据目录建议，注册表不建议 | 严格匹配第 9 版，不混入 11；程序目录旧包没有保存的设置不能补回。打印组件、Office/Shell 集成及授权需匹配的官方安装与登录 | [规则](../adapters/wondershare-pdfelement.json)；[官方日志位置](https://support.wondershare.com/how-tos/pdfelement/get-pdfelement-log-files-windows.html)、[激活](https://support.wondershare.com/how-tos/pdfelement/how-to-activate-pdflement.html) |
 
@@ -22,7 +22,7 @@
 
 ## 开发与编辑工具
 
-| 软件与规则 ID | 发现范围 | 默认建议 | 主要限制 | 规则与官方依据 |
+| 软件与规则 ID | 发现范围 | 规则建议 | 主要限制 | 规则与官方依据 |
 |---|---|---|---|---|
 | Visual Studio Code · `microsoft.vscode` | 默认用户设置、快捷键、代码片段、多配置文件目录 | 设置、快捷键与代码片段建议；多配置文件目录不建议 | 不覆盖 Insiders、便携版、自定义用户数据目录、工作区、工程和扩展状态 | [规则](../adapters/vscode.json)；[设置](https://code.visualstudio.com/docs/configure/settings)、[命令行](https://code.visualstudio.com/docs/configure/command-line) |
 | Notepad++ · `notepadplusplus` | 标准用户配置目录、程序目录中的配置及快捷键 | 否 | 需区分标准、便携、云设置和自定义设置目录；可能含会话与未保存文档 | [规则](../adapters/notepadplusplus.json)；[配置文件说明](https://npp-user-manual.org/docs/config-files/) |
@@ -33,7 +33,7 @@
 
 ## 浏览器
 
-| 软件与规则 ID | 发现范围 | 默认建议 | 主要限制 | 规则与官方依据 |
+| 软件与规则 ID | 发现范围 | 规则建议 | 主要限制 | 规则与官方依据 |
 |---|---|---|---|---|
 | Google Chrome · `google.chrome` | 稳定版默认 Default、Profile 数字目录中的传统书签文件和偏好 | 传统书签文件建议；偏好不建议 | 自定义数据目录及其他渠道未覆盖；传统书签文件可能不完整，优先使用浏览器导出或同步，不列出密码和 Cookie | [规则](../adapters/google-chrome.json)；[用户数据目录](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md)、[常量声明](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/common/chrome_constants.h)、[历史文件名定义](https://chromiumcodereview.appspot.com/10917003/diff/1/chrome/common/chrome_constants.cc)、[书签存储源码](https://chromium.googlesource.com/chromium/src/+/HEAD/components/bookmarks/browser/bookmark_storage.cc) |
 | Microsoft Edge · `microsoft.edge` | 稳定版默认配置文件目录中的收藏夹和偏好文件候选 | 否 | 文件名参考 Chromium 布局，仍需验证具体 Edge 版本；不含策略重定向和其他渠道，不保证登录状态 | [规则](../adapters/microsoft-edge.json)；[用户数据目录](https://learn.microsoft.com/en-us/deployedge/edge-learnmore-create-user-directory-vars)、[Chromium 常量](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/common/chrome_constants.h)、[历史文件名定义](https://chromiumcodereview.appspot.com/10917003/diff/1/chrome/common/chrome_constants.cc) |
@@ -43,7 +43,7 @@
 
 ## 实用工具
 
-| 软件与规则 ID | 发现范围 | 默认建议 | 主要限制 | 规则与官方依据 |
+| 软件与规则 ID | 发现范围 | 规则建议 | 主要限制 | 规则与官方依据 |
 |---|---|---|---|---|
 | 7-Zip · `igor-pavlov.7zip` | 用户设置注册表，检查 32/64 位视图 | 否 | 可能含文件夹历史、旧路径和外部编辑器设置；Shell 集成与文件关联应由安装程序处理 | [规则](../adapters/7zip.json)；[官方注册表源码](https://raw.githubusercontent.com/ip7z/7zip/main/CPP/7zip/UI/FileManager/RegistryUtils.cpp) |
 | Bandizip · `bandisoft.bandizip` | 用户设置注册表，检查 32/64 位视图 | 否 | 官方设置导出可能包含密码管理器内容；备份所选注册表也可能包含敏感值，应使用密码保护；不迁移授权，不保证商店版或便携版 | [规则](../adapters/bandizip.json)；[注册表帮助](https://kr.bandisoft.com/bandizip/help/kr.breadzip/)、[设置导出](https://www.bandisoft.com/bandizip/help/how-to-export-bandizip-settings/)、[密码管理器](https://en.bandisoft.com/bandizip/help/how-to-use-password-manager/) |
@@ -53,7 +53,7 @@
 
 ## 创作与媒体软件
 
-| 软件与规则 ID | 发现范围 | 默认建议 | 主要限制 | 规则与官方依据 |
+| 软件与规则 ID | 发现范围 | 规则建议 | 主要限制 | 规则与官方依据 |
 |---|---|---|---|---|
 | Adobe After Effects · `adobe.after-effects` | 按版本保存的偏好与工作区，以及 After Effects 文档目录 | 否 | 可能保留旧版本；文档目录需筛选，工程素材、字体、插件与授权独立处理 | [规则](../adapters/adobe-after-effects.json)；[偏好说明](https://helpx.adobe.com/after-effects/desktop/get-started/preferences-and-settings/preferences.html) |
 | Adobe Illustrator · `adobe.illustrator` | 按版本保存的用户偏好目录 | 否 | 需确认版本和语言，目录可能含文档恢复数据；链接素材、字体及插件不在覆盖范围内 | [规则](../adapters/adobe-illustrator.json)；[偏好文件说明](https://helpx.adobe.com/illustrator/kb/troubleshoot-preference-issues.html) |
@@ -66,7 +66,7 @@
 
 ## 游戏客户端
 
-| 软件与规则 ID | 发现范围 | 默认建议 | 主要限制 | 规则与官方依据 |
+| 软件与规则 ID | 发现范围 | 规则建议 | 主要限制 | 规则与官方依据 |
 |---|---|---|---|---|
 | Steam · `valve.steam` | 当前安装目录下的游戏库与客户端用户数据 | 否 | 目录可能很大且含多个账号或游戏；额外磁盘游戏库、自定义存档、云同步、授权和运行依赖需单独核查 | [规则](../adapters/steam.json)；[官方移动安装说明](https://help.steampowered.com/en/faqs/view/4BD4-4528-6B2E-8327) |
 
