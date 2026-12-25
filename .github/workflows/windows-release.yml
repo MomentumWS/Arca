@@ -58,6 +58,10 @@ jobs:
           $directory = Join-Path $PWD "artifacts/releases/Arca-$version-win-x64"
           ./tools/Test-ArcaDeployment.ps1 -ReleaseDirectory $directory
           ./tools/Test-ArcaCli.ps1 -CliExecutable (Join-Path $directory 'Arca.Cli.exe') -SkipBuild
+      - name: Restore a portable 7-Zip CLI and reopen generated data
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          ./tools/Test-ArcaPortableApp.ps1 -CliExecutable "artifacts/releases/Arca-$version-win-x64/Arca.Cli.exe"
       - name: Build MSI and verify its embedded files
         run: ./tools/Build-ArcaInstaller.ps1
       - name: Verify the 1.1.0 upgrade baseline
