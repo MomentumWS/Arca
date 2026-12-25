@@ -96,11 +96,7 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
     private Gate CheckEnvironment()
     {
         if (hostedScenario is null) return VmGuard.Read();
-        var hosted = OperatingSystem.IsWindows() && Environment.Is64BitProcess &&
-            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
-            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" &&
-            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") == "MomentumWS/Arca" &&
-            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GITHUB_RUN_ID"));
+        var hosted = HostedWindows.IsArcaRunner;
         return new(hosted, "", "", false, hosted ? "GitHub-hosted Windows x64: " + hostedScenario :
             "This check requires a GitHub-hosted Windows runner in MomentumWS/Arca.");
     }

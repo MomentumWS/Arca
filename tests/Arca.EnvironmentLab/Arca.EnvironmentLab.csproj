@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>WinExe</OutputType><UseWPF>true</UseWPF><AssemblyName>Arca.EnvironmentLab</AssemblyName></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/AppPort.Core/AppPort.Core.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../HostedWindows.cs" Link="HostedWindows.cs" /></ItemGroup>
 </Project>

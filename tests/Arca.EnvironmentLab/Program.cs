@@ -12,8 +12,14 @@ using System.Windows.Media;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Length != 0)
+        {
+            try { RunHostedAsync(args).GetAwaiter().GetResult(); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; }
+            return;
+        }
         var app = new Application();
         var window = new Window { Title = "Arca · 虚拟机恢复验证", Width = 820, Height = 670, Background = new SolidColorBrush(Color.FromRgb(244, 247, 253)) };
         var panel = new DockPanel { Margin = new Thickness(24) };
@@ -42,7 +48,12 @@ internal static class Program
         Record("环境：" + Environment.OSVersion + "；进程架构：" + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
         var core = typeof(RestoreEngine).Assembly;
         Record("恢复核心：" + core.GetName().Version + "；SHA-256：" + Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(core.Location))));
-        try { await RunScenarioAsync(id, root, Record); }
+        try
+        {
+            var bundle = Path.Combine(root, "State.arca");
+            await CaptureAsync(id, root, bundle, Record);
+            await RestoreAsync(id, root, bundle, ProbeHash(), Record);
+        }
         catch (Exception exception)
         {
             Record("FAIL " + exception);
@@ -50,7 +61,48 @@ internal static class Program
         }
     }
 
-    private static async Task RunScenarioAsync(string id, string root, Action<string> Record)
+    private static string FileHash(string file)
+    {
+        using var stream = File.OpenRead(file);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string ProbeHash() => FileHash(Path.Combine(AppContext.BaseDirectory, "Arca.StateProbe.exe"));
+
+    private static async Task RunHostedAsync(string[] args)
+    {
+        if (!HostedWindows.IsArcaRunner || args.Length != 1 || args[0] is not ("--github-capture" or "--github-restore"))
+            throw new InvalidOperationException("Expected a migration check on GitHub-hosted Windows in MomentumWS/Arca.");
+        var capture = args[0] == "--github-capture";
+        string Required(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value : throw new InvalidOperationException("Missing workflow value: " + name);
+        var id = capture ? Guid.NewGuid().ToString("N") : Guid.ParseExact(Required("ARCA_FIXTURE_ID"), "N").ToString("N");
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var root = Path.Combine(capture ? Required("RUNNER_TEMP") : local, "ArcaEnvironmentLab", id);
+        var transfer = Path.Combine(Required("GITHUB_WORKSPACE"), "artifacts", "migration");
+        var bundle = Path.Combine(transfer, "State.arca");
+        Require(!Path.Exists(root), "Fixture directory is not fresh.");
+        using (var existing = Registry.CurrentUser.OpenSubKey(@"Software\ArcaEnvironmentLab\" + id))
+            Require(existing is null, "A fixture registry key already exists.");
+        Directory.CreateDirectory(root);
+        if (capture)
+        {
+            Directory.CreateDirectory(transfer);
+            await CaptureAsync(id, root, bundle, Console.WriteLine);
+            await File.AppendAllLinesAsync(Required("GITHUB_OUTPUT"),
+                ["fixture_id=" + id, "source_host=" + Environment.MachineName,
+                 "bundle_sha256=" + FileHash(bundle), "probe_sha256=" + ProbeHash()]);
+            Console.WriteLine("PASS Exported only the isolated migration archive.");
+            return;
+        }
+        Require(!Required("ARCA_SOURCE_HOST").Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase),
+            "Expected a fresh Windows host.");
+        Require(FileHash(bundle) == Required("ARCA_BUNDLE_SHA256"), "Unexpected fixture archive.");
+        Console.WriteLine("PASS Separate Windows host, fresh target and matching source archive SHA-256.");
+        await RestoreAsync(id, root, bundle, Required("ARCA_PROBE_SHA256"), Console.WriteLine);
+    }
+
+    private static async Task CaptureAsync(string id, string root, string bundle, Action<string> Record)
     {
         var source = Path.Combine(root, "OriginalProgram"); var data = Path.Combine(root, "OriginalUserState");
         Directory.CreateDirectory(Path.Combine(source, "bin")); Directory.CreateDirectory(data); Directory.CreateDirectory(Path.Combine(data, "空目录"));
@@ -68,7 +120,6 @@ internal static class Program
             new() { Id = "state", Label = "用户状态", Path = data, PortablePath = @"{LocalAppData}\ArcaEnvironmentLab\" + id + @"\Restored User State", Kind = AssociationKind.Directory, Evidence = "fixture", Availability = Availability.Present },
             new() { Id = "registry", Label = "设置", Path = @"HKCU\" + registry, Kind = AssociationKind.Registry, Evidence = "fixture", Availability = Availability.Present, RegistryView = "Registry64" }
         };
-        var bundle = Path.Combine(root, "State.arca");
         var profile = Path.Combine(data, "state.txt");
         var sourceArguments = "--profile=" + (profile.Any(char.IsWhiteSpace) ? '"' + profile + '"' : profile);
         var sourceLinkName = "Arca source fixture " + id;
@@ -105,11 +156,36 @@ internal static class Program
         Directory.Move(source, Path.Combine(root, "OriginalProgram-retained")); Directory.Move(data, Path.Combine(root, "OriginalUserState-retained"));
         if (registry != @"Software\ArcaEnvironmentLab\" + id + @"\State") throw new IOException("测试注册表身份不符。");
         Registry.CurrentUser.DeleteSubKeyTree(registry, false);
+    }
+
+    private static async Task RestoreAsync(string id, string root, string bundle, string expectedProbeHash, Action<string> Record)
+    {
+        BackupManifest manifest;
+        using (var opened = await BundleStore.OpenAsync(bundle))
+        {
+            Require(opened.IsArchive && opened.Manifest.CaptureComplete, "测试备份必须是已完成的单文件包。");
+            await BundleStore.VerifyAsync(opened);
+            manifest = opened.Manifest;
+        }
+        var application = manifest.Applications.Single().Application;
+        var exeName = "ArcaStateProbe-" + id + ".exe";
+        var data = manifest.Roots.Single(r => r.Source.Id == "state").Source.Path;
+        Require(application.Id == "arca-state-" + id && manifest.Roots.Count == 3 &&
+            !Path.Exists(application.InstallLocation) && !Path.Exists(data), "源程序或源数据仍可访问，无法验证异机恢复。");
         var target = Path.Combine(root, "NewInstall");
         var plan = EnvironmentRestorePlanner.CreatePlan(manifest, Path.Combine(root, "Unmapped"), [], installOverrides: new Dictionary<string, string> { [application.Id] = target });
-        Require(plan.Mappings.Any(mapping => mapping.ApplyRegistry), "应用注册表未自动映射。");
+        var expectedMappings = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { target, Path.Combine(root, "Restored User State"), @"HKCU\Software\ArcaEnvironmentLab\" + id + @"\State" };
+        Require(plan.Mappings.Count == 3 && expectedMappings.SetEquals(plan.Mappings.Select(m => m.TargetPath)) &&
+            plan.Mappings.Single(m => m.ApplyRegistry).TargetPath.StartsWith(@"HKCU\", StringComparison.Ordinal),
+            "安装目录、用户数据或注册表没有准确映射到测试范围。");
         var integration = WindowsIntegration.CreatePlan(manifest, plan.Mappings).Single();
-        Require(integration.Shortcuts.Count > 0 && integration.Shortcuts.All(shortcut => PathPolicy.IsWithin(shortcut.Target, target)), "入口没有映射到新安装位置。");
+        var entry = integration.Shortcuts.Single();
+        Require(entry.Target == Path.Combine(target, "bin", exeName) && entry.Sha256.Equals(expectedProbeHash, StringComparison.OrdinalIgnoreCase),
+            "入口没有映射到新安装位置，或程序与源端编译的独立探针不一致。");
+        using (var existing = Registry.CurrentUser.OpenSubKey(integration.RegistrationKey))
+        using (var existingPath = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exeName))
+            Require(existing is null && existingPath is null, "目标系统中已存在测试程序记录。");
         var restored = await new RestoreEngine().RestoreAsync(new RestoreRequest { BundleDirectory = bundle, Mappings = plan.Mappings, ApplicationsClosed = true,
             JournalDirectory = Path.Combine(root, "Journal"), RemapRegistryPaths = true, WindowsIntegration = new() { CreateStartMenu = true, RegisterApplications = true } });
         Record("恢复日志：" + restored.JournalPath);
@@ -125,6 +201,8 @@ internal static class Program
         var integrationJournal = Path.Combine(Path.GetDirectoryName(restored.JournalPath)!, "windows-integration.json");
         using var parsed = JsonDocument.Parse(await File.ReadAllTextAsync(integrationJournal));
         var shortcutPath = parsed.RootElement.EnumerateArray().First(entry => entry.GetProperty("kind").GetString() == "Shortcut").GetProperty("target").GetString()!;
+        Require(PathPolicy.IsWithin(shortcutPath, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "栖迁恢复")) &&
+            FileHash(entry.Target) == expectedProbeHash, "开始菜单或已恢复程序与隔离测试不匹配。");
         var link = ShellLinkStore.Read(shortcutPath);
         Require(link.Target == Path.Combine(target, "bin", exeName), "开始菜单目标仍是旧路径。");
         Require(link.WorkingDirectory == target && link.Arguments.Contains(Path.Combine(root, "Restored User State", "state.txt"), StringComparison.Ordinal) &&

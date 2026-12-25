@@ -90,3 +90,66 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  capture:
+    name: Back up an isolated Windows application
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      fixture_id: ${{ steps.capture.outputs.fixture_id }}
+      source_host: ${{ steps.capture.outputs.source_host }}
+      bundle_sha256: ${{ steps.capture.outputs.bundle_sha256 }}
+      probe_sha256: ${{ steps.capture.outputs.probe_sha256 }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile the state probe and capture utility
+        run: |
+          ./tools/Build-ArcaEnvironmentLab.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/Arca.EnvironmentLab -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath artifacts/vm-debug/lab/Arca.StateProbe.exe -Destination tests/Arca.EnvironmentLab/bin/Release/net10.0-windows/
+      - name: Capture the program, user data, registry and Start menu link
+        id: capture
+        run: dotnet ./tests/Arca.EnvironmentLab/bin/Release/net10.0-windows/Arca.EnvironmentLab.dll --github-capture
+      - name: Transfer the isolated .arca file
+        id: archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: migration-fixture-${{ github.run_attempt }}
+          path: artifacts/migration/State.arca
+          if-no-files-found: error
+          retention-days: 1
+
+  restore:
+    name: Restore and launch on a fresh Windows host
+    needs: capture
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile the restore utility without the source program
+        run: dotnet build tests/Arca.EnvironmentLab -c Release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.capture.outputs.artifact_id }}
+          path: artifacts/migration
+          merge-multiple: true
+      - name: Verify the archive, restore to new paths and launch via Start menu
+        env:
+          ARCA_FIXTURE_ID: ${{ needs.capture.outputs.fixture_id }}
+          ARCA_SOURCE_HOST: ${{ needs.capture.outputs.source_host }}
+          ARCA_BUNDLE_SHA256: ${{ needs.capture.outputs.bundle_sha256 }}
+          ARCA_PROBE_SHA256: ${{ needs.capture.outputs.probe_sha256 }}
+        run: dotnet ./tests/Arca.EnvironmentLab/bin/Release/net10.0-windows/Arca.EnvironmentLab.dll --github-restore
