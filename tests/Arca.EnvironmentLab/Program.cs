@@ -88,21 +88,22 @@ internal static class Program
         if (capture)
         {
             Directory.CreateDirectory(transfer);
-            await CaptureAsync(id, root, bundle, Console.WriteLine);
+            await CaptureAsync(id, root, bundle, Console.WriteLine, separateHost: true);
             await File.AppendAllLinesAsync(Required("GITHUB_OUTPUT"),
-                ["fixture_id=" + id, "source_host=" + Environment.MachineName,
+                ["fixture_id=" + id, "source_runner=" + Required("RUNNER_NAME"),
                  "bundle_sha256=" + FileHash(bundle), "probe_sha256=" + ProbeHash()]);
             Console.WriteLine("PASS Exported only the isolated migration archive.");
             return;
         }
-        Require(!Required("ARCA_SOURCE_HOST").Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase),
+        // Windows hosted images can share a computer name. Match runner identity and check source state absence.
+        Require(!Required("ARCA_SOURCE_RUNNER").Equals(Required("RUNNER_NAME"), StringComparison.OrdinalIgnoreCase),
             "Expected a fresh Windows host.");
         Require(FileHash(bundle) == Required("ARCA_BUNDLE_SHA256"), "Unexpected fixture archive.");
         Console.WriteLine("PASS Separate Windows host, fresh target and matching source archive SHA-256.");
         await RestoreAsync(id, root, bundle, Required("ARCA_PROBE_SHA256"), Console.WriteLine);
     }
 
-    private static async Task CaptureAsync(string id, string root, string bundle, Action<string> Record)
+    private static async Task CaptureAsync(string id, string root, string bundle, Action<string> Record, bool separateHost = false)
     {
         var source = Path.Combine(root, "OriginalProgram"); var data = Path.Combine(root, "OriginalUserState");
         Directory.CreateDirectory(Path.Combine(source, "bin")); Directory.CreateDirectory(data); Directory.CreateDirectory(Path.Combine(data, "空目录"));
@@ -151,6 +152,9 @@ internal static class Program
             "没有完整采集真实开始菜单入口、安装根工作目录和资料参数。");
         Record("PASS 真实开始菜单入口已采集：bin 内程序、安装根工作目录和 --profile 资料参数；源入口移入测试目录保留。");
         Record("PASS 单个压缩包保存了程序、Unicode 资料、空目录和带类型的注册表设置。");
+        // Leave the source files and HKCU state intact on the ephemeral capture machine.
+        // The restore job must independently observe their absence before writing anything.
+        if (separateHost) return;
         // Exact GUID-owned paths are moved within the same isolated root; original data stays reviewable.
         CheckOwned(source, root, id); CheckOwned(data, root, id);
         Directory.Move(source, Path.Combine(root, "OriginalProgram-retained")); Directory.Move(data, Path.Combine(root, "OriginalUserState-retained"));

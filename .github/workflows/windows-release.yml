@@ -60,13 +60,16 @@ jobs:
           ./tools/Test-ArcaCli.ps1 -CliExecutable (Join-Path $directory 'Arca.Cli.exe') -SkipBuild
       - name: Build MSI and verify its embedded files
         run: ./tools/Build-ArcaInstaller.ps1
-      - name: Check clean install, upgrade from 1.1.0, repair and removal
+      - name: Verify the 1.1.0 upgrade baseline
         run: |
+          $ProgressPreference = 'SilentlyContinue'
           $baseline = Join-Path $env:RUNNER_TEMP 'Arca-1.1.0-win-x64-Setup.msi'
-          Invoke-WebRequest 'https://github.com/MomentumWS/Arca/releases/download/v1.1.0/Arca-1.1.0-win-x64-Setup.msi' -OutFile $baseline -MaximumRetryCount 3
+          Invoke-WebRequest 'https://github.com/MomentumWS/Arca/releases/download/v1.1.0/Arca-1.1.0-win-x64-Setup.msi' -OutFile $baseline -MaximumRetryCount 2 -ConnectionTimeoutSeconds 30 -OperationTimeoutSeconds 120
           if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'A919015E8DEC11856A202C6079287DE930B2F5A0F2E27F69AE88C270B23FC235') {
             throw 'Unexpected v1.1.0 installer digest.'
           }
+      - name: Check clean install, upgrade from 1.1.0, repair and removal
+        run: |
           foreach ($scenario in 'clean', 'upgrade') {
             dotnet ./tests/Arca.InstallerLab/bin/Release/net10.0-windows/Arca.InstallerLab.dll --github-hosted $scenario
             if ($LASTEXITCODE -ne 0) {
@@ -97,7 +100,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       fixture_id: ${{ steps.capture.outputs.fixture_id }}
-      source_host: ${{ steps.capture.outputs.source_host }}
+      source_runner: ${{ steps.capture.outputs.source_runner }}
       bundle_sha256: ${{ steps.capture.outputs.bundle_sha256 }}
       probe_sha256: ${{ steps.capture.outputs.probe_sha256 }}
       artifact_id: ${{ steps.archive.outputs.artifact-id }}
@@ -149,7 +152,7 @@ jobs:
       - name: Verify the archive, restore to new paths and launch via Start menu
         env:
           ARCA_FIXTURE_ID: ${{ needs.capture.outputs.fixture_id }}
-          ARCA_SOURCE_HOST: ${{ needs.capture.outputs.source_host }}
+          ARCA_SOURCE_RUNNER: ${{ needs.capture.outputs.source_runner }}
           ARCA_BUNDLE_SHA256: ${{ needs.capture.outputs.bundle_sha256 }}
           ARCA_PROBE_SHA256: ${{ needs.capture.outputs.probe_sha256 }}
         run: dotnet ./tests/Arca.EnvironmentLab/bin/Release/net10.0-windows/Arca.EnvironmentLab.dll --github-restore
