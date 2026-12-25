@@ -232,8 +232,25 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
     {
         AssertOwnedProduct(package.ProductCode);
         if (Native.ProductInfo(package.ProductCode, "VersionString") != package.Version) throw new InvalidDataException("Windows Installer 登记版本不匹配。");
-        using (var arp = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + package.ProductCode))
-            if (arp is null || Convert.ToString(arp.GetValue("DisplayName")) != "栖迁 Arca" || Convert.ToString(arp.GetValue("DisplayVersion")) != package.Version || Convert.ToInt32(arp.GetValue("WindowsInstaller") ?? 0) != 1) throw new InvalidDataException("当前用户程序列表中未正确登记 MSI 产品。");
+        var arpPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + package.ProductCode;
+        using var arp = Registry.CurrentUser.OpenSubKey(arpPath);
+        if (hostedScenario is not null)
+        {
+            Log($"MSI: product={Native.ProductInfo(package.ProductCode, "ProductName")}, installed={Native.ProductInfo(package.ProductCode, "InstalledProductName")}, version={package.Version}, publisher={Native.ProductInfo(package.ProductCode, "Publisher")}, Start menu={File.Exists(link)}.");
+            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                using var rootKey = RegistryKey.OpenBaseKey(hive, view);
+                using var product = rootKey.OpenSubKey(arpPath);
+                if (product is null) { Log($"ARP {hive}/{view}: absent"); continue; }
+                var fields = new[] { "DisplayName", "DisplayVersion", "Publisher", "WindowsInstaller", "InstallLocation", "SystemComponent" };
+                Log($"ARP {hive}/{view}: " + string.Join(", ", fields.Select(field => field + "=" + product.GetValue(field, "(missing)"))));
+            }
+        }
+        if (arp is null || Convert.ToString(arp.GetValue("DisplayName")) != "栖迁 Arca" ||
+            Convert.ToString(arp.GetValue("DisplayVersion")) != package.Version ||
+            Convert.ToInt32(arp.GetValue("WindowsInstaller") ?? 0) != 1)
+            throw new InvalidDataException("当前用户程序列表中未正确登记 MSI 产品。");
         foreach (var f in package.Files)
         {
             var actual = Path.Combine(install, f.Relative); AssertTree(actual, root);
