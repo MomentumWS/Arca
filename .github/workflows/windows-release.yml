@@ -60,6 +60,25 @@ jobs:
           ./tools/Test-ArcaCli.ps1 -CliExecutable (Join-Path $directory 'Arca.Cli.exe') -SkipBuild
       - name: Build MSI and verify its embedded files
         run: ./tools/Build-ArcaInstaller.ps1
+      - name: Check clean install, upgrade from 1.1.0, repair and removal
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP 'Arca-1.1.0-win-x64-Setup.msi'
+          Invoke-WebRequest 'https://github.com/MomentumWS/Arca/releases/download/v1.1.0/Arca-1.1.0-win-x64-Setup.msi' -OutFile $baseline -MaximumRetryCount 3
+          if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'A919015E8DEC11856A202C6079287DE930B2F5A0F2E27F69AE88C270B23FC235') {
+            throw 'Unexpected v1.1.0 installer digest.'
+          }
+          foreach ($scenario in 'clean', 'upgrade') {
+            dotnet ./tests/Arca.InstallerLab/bin/Release/net10.0-windows/Arca.InstallerLab.dll --github-hosted $scenario
+            if ($LASTEXITCODE -ne 0) {
+              $lab = Join-Path $env:LOCALAPPDATA 'ArcaInstallerLab'
+              if (Test-Path -LiteralPath $lab) {
+                Get-ChildItem -LiteralPath $lab -Filter results.txt -Recurse | Get-Content
+                Get-ChildItem -LiteralPath $lab -Filter *.log -Recurse |
+                  Select-String 'Return value 3|^Error [0-9]+' -Context 4,1 | Select-Object -First 10
+              }
+              throw "Windows Installer check failed ($scenario)."
+            }
+          }
       - name: Export verified release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

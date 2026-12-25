@@ -24,6 +24,23 @@ internal static class Program
             Environment.ExitCode = gate.Allowed ? 0 : 10;
             return;
         }
+        if (args.Length > 0)
+        {
+            try
+            {
+                if (args.Length != 2 || args[0] != "--github-hosted" ||
+                    (args[1] != "clean" && args[1] != "upgrade"))
+                    throw new ArgumentException("Expected --github-hosted clean|upgrade.");
+                var result = new Acceptance(Console.WriteLine, args[1]).Run();
+                Environment.ExitCode = result ? 0 : 1;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine(exception);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         var app = new Application();
         var log = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 16, 0, 16), FontSize = 13 };
         var start = new Button { Content = "开始虚拟机安装验收", Height = 42, Padding = new Thickness(24, 0, 24, 0) };
@@ -69,12 +86,24 @@ internal static class VmGuard
     }
 }
 
-internal sealed class Acceptance(Action<string> display)
+internal sealed class Acceptance(Action<string> display, string? hostedScenario = null)
 {
     internal const string UpgradeCode = "{CEB73FFE-649E-AEC1-EB4E-1F66D31C4132}";
-    private const string NewHash = "A919015E8DEC11856A202C6079287DE930B2F5A0F2E27F69AE88C270B23FC235";
+    private const string ReleasedHash = "A919015E8DEC11856A202C6079287DE930B2F5A0F2E27F69AE88C270B23FC235";
     private const string OldHash = "84A65A0E593C197B0F2CFA4C05771C97601FB154BBAA78ADFB995A3409EEC5A8";
     private readonly List<string> lines = [];
+
+    private Gate CheckEnvironment()
+    {
+        if (hostedScenario is null) return VmGuard.Read();
+        var hosted = OperatingSystem.IsWindows() && Environment.Is64BitProcess &&
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" &&
+            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") == "MomentumWS/Arca" &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GITHUB_RUN_ID"));
+        return new(hosted, "", "", false, hosted ? "GitHub-hosted Windows x64: " + hostedScenario :
+            "This check requires a GitHub-hosted Windows runner in MomentumWS/Arca.");
+    }
     private readonly List<string> attempted = [];
     private readonly List<object> operations = [];
     private string root = "", install = "", stage = "门禁", outcome = "Running";
@@ -83,7 +112,7 @@ internal sealed class Acceptance(Action<string> display)
 
     internal bool Run()
     {
-        var gate = VmGuard.Read();
+        var gate = CheckEnvironment();
         Log(gate.Reason);
         if (!gate.Allowed) throw new InvalidOperationException(gate.Reason); // Before all directory creation / MSI operations.
         if (Native.Related(UpgradeCode).Count != 0) throw new InvalidOperationException("拒绝：已存在 Arca Windows Installer 产品，不对现有产品进行任何安装、修复或卸载。");
@@ -100,24 +129,45 @@ internal sealed class Acceptance(Action<string> display)
         try
         {
             stage = "校验与准备 MSI";
-            var current = Package.Load(Path.Combine(AppContext.BaseDirectory, "packages", "Arca-1.1.0-win-x64-Setup.msi"), "1.1.0", NewHash, Path.Combine(root, "cache-new"), Log);
+            var version = "1.1.0";
+            var hash = ReleasedHash;
+            var packages = Path.Combine(AppContext.BaseDirectory, "packages");
+            if (hostedScenario is not null)
+            {
+                packages = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "artifacts", "releases");
+                version = typeof(Acceptance).Assembly.GetName().Version!.ToString(3);
+                hash = File.ReadAllText(Path.Combine(packages, $"Arca-{version}-win-x64-Setup.sha256")).Split(' ')[0];
+            }
+            var current = Package.Load(Path.Combine(packages, $"Arca-{version}-win-x64-Setup.msi"), version, hash,
+                Path.Combine(root, "cache-new"), Log);
             Package? previous = null;
-            var oldPath = Path.Combine(AppContext.BaseDirectory, "packages", "Arca-0.5.2-win-x64-Setup.msi");
-            if (File.Exists(oldPath)) previous = Package.Load(oldPath, "0.5.2", OldHash, Path.Combine(root, "cache-old"), Log);
+            if (hostedScenario == "upgrade")
+            {
+                var baseline = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Arca-1.1.0-win-x64-Setup.msi");
+                previous = Package.Load(baseline, "1.1.0", ReleasedHash, Path.Combine(root, "cache-old"), Log);
+            }
+            else if (hostedScenario is null)
+            {
+                var oldPath = Path.Combine(packages, "Arca-0.5.2-win-x64-Setup.msi");
+                if (File.Exists(oldPath)) previous = Package.Load(oldPath, "0.5.2", OldHash, Path.Combine(root, "cache-old"), Log);
+            }
             if (previous is not null)
             {
-                stage = "安装 0.5.2"; attempted.Add(previous.ProductCode);
+                stage = "安装 " + previous.Version;
+                attempted.Add(previous.ProductCode);
                 ExecuteMsi("install-old", ["/i", previous.Path, "INSTALLDIR=" + install]);
                 VerifyInstalled(previous);
-                Pass("0.5.2 安装：文件、当前用户程序登记、安装目录与开始菜单均匹配。");
+                Pass($"{previous.Version} 安装：文件、当前用户程序登记、安装目录与开始菜单均匹配。");
             }
-            stage = "安装 1.1.0"; attempted.Add(current.ProductCode);
-            ExecuteMsi("install-new", ["/i", current.Path, "INSTALLDIR=" + install]);
+            stage = previous is null ? "安装 " + version : "升级至 " + version;
+            attempted.Add(current.ProductCode);
+            // On upgrade, AppSearch must find the previously chosen non-default folder.
+            ExecuteMsi("install-new", previous is null ? ["/i", current.Path, "INSTALLDIR=" + install] : ["/i", current.Path]);
             VerifyInstalled(current);
             var related = Native.Related(UpgradeCode);
             if (related.Count != 1 || related[0] != current.ProductCode) throw new InvalidDataException("升级后产品登记不唯一，或旧产品未移除。");
             if (previous is not null && Native.ProductInfo(previous.ProductCode, "ProductName") is not null) throw new InvalidDataException("旧版本产品仍登记。");
-            Pass("1.1.0 安装及全部文件校验通过。");
+            Pass($"{version} 安装及全部 {current.Files.Count} 个文件校验通过。");
 
             stage = "修复测试";
             var sentinel = Path.Combine(install, "ArcaInstallerLab-user-data-" + Path.GetFileName(root) + ".txt");
@@ -204,7 +254,7 @@ internal sealed class Acceptance(Action<string> display)
     }
     private void ExecuteMsi(string label, string[] arguments)
     {
-        if (!VmGuard.Read().Allowed) throw new InvalidOperationException("VMware 门禁复查失败。");
+        if (!CheckEnvironment().Allowed) throw new InvalidOperationException("验收环境检查失败。");
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var arg in arguments.Concat(new[] { "/qn", "/norestart", "/l*v", Path.Combine(root, label + ".log") })) info.ArgumentList.Add(arg);
         Log("执行阶段：" + stage + "；MSI 日志：" + label + ".log");
@@ -282,7 +332,8 @@ internal sealed record Package(string Path, string Version, string ProductCode, 
             segments.Reverse(); return string.Join('\\', segments);
         }
         var rows = db.Rows("SELECT `File`,`Component_`,`FileName`,`FileSize` FROM `File`", 4);
-        if (rows.Count != 436) throw new InvalidDataException("MSI 文件计数不是本轮可信发行的 436 项。");
+        if (rows.Count == 0 || rows.Count != components.Count - 1)
+            throw new InvalidDataException("MSI 安装文件数与组件数不匹配。");
         var cab = System.IO.Path.Combine(cache, "payload.cab"); db.Extract("payload.cab", cab);
         var extracted = System.IO.Path.Combine(cache, "expanded"); Directory.CreateDirectory(extracted);
         var expand = new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "expand.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -300,7 +351,10 @@ internal sealed record Package(string Path, string Version, string ProductCode, 
             files.Add(new(row[0], relative, length, Acceptance.Hash(source)));
         }
         if (Directory.EnumerateFiles(extracted).Count() != files.Count) throw new InvalidDataException("CAB 有未登记文件。");
-        log("PASS 可信 MSI " + version + "：固定 SHA256、436 项数据库元数据及内嵌内容已校验。");
+        if (!destinations.Contains("Arca.exe") || !destinations.Contains("Arca.Cli.exe") ||
+            !destinations.Contains(@"app\Arca.dll") || !destinations.Contains(@"app\AppPort.Core.dll"))
+            throw new InvalidDataException("MSI 缺少桌面程序、命令行或核心文件。");
+        log($"PASS MSI {version}：SHA-256、{files.Count} 项数据库元数据及内嵌内容已校验。");
         return new(path, version, properties["ProductCode"], files);
     }
 }
