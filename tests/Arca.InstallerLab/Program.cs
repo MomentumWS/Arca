@@ -162,7 +162,7 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             VerifyInstalled(current);
             var related = Native.Related(UpgradeCode);
             if (related.Count != 1 || related[0] != current.ProductCode) throw new InvalidDataException("升级后产品登记不唯一，或旧产品未移除。");
-            if (previous is not null && Native.ProductInfo(previous.ProductCode, "ProductName") is not null) throw new InvalidDataException("旧版本产品仍登记。");
+            if (previous is not null) VerifyRemoved(previous.ProductCode);
             Pass($"{version} 安装及全部 {current.Files.Count} 个文件校验通过。");
 
             stage = "修复测试";
@@ -183,7 +183,8 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             stage = "卸载测试";
             AssertOwnedProduct(current.ProductCode);
             ExecuteMsi("uninstall", "/x", current.ProductCode);
-            if (Native.Related(UpgradeCode).Count != 0 || Native.ProductInfo(current.ProductCode, "ProductName") is not null) throw new InvalidDataException("卸载后 Windows Installer 产品登记仍存在。");
+            VerifyRemoved(current.ProductCode);
+            if (Native.Related(UpgradeCode).Count != 0) throw new InvalidDataException("卸载后 Windows Installer 产品登记仍存在。");
             if (File.Exists(link)) throw new InvalidDataException("卸载后开始菜单入口仍存在。");
             foreach (var file in current.Files) if (File.Exists(Path.Combine(install, file.Relative))) throw new InvalidDataException("卸载后安装文件仍存在：" + file.Relative);
             using (var own = Registry.CurrentUser.OpenSubKey(@"Software\Arca\Installer"))
@@ -232,25 +233,26 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
     {
         AssertOwnedProduct(package.ProductCode);
         if (Native.ProductInfo(package.ProductCode, "VersionString") != package.Version) throw new InvalidDataException("Windows Installer 登记版本不匹配。");
-        var arpPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + package.ProductCode;
-        using var arp = Registry.CurrentUser.OpenSubKey(arpPath);
-        if (hostedScenario is not null)
-        {
-            Log($"MSI: product={Native.ProductInfo(package.ProductCode, "ProductName")}, installed={Native.ProductInfo(package.ProductCode, "InstalledProductName")}, version={package.Version}, publisher={Native.ProductInfo(package.ProductCode, "Publisher")}, Start menu={File.Exists(link)}.");
-            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-            {
-                using var rootKey = RegistryKey.OpenBaseKey(hive, view);
-                using var product = rootKey.OpenSubKey(arpPath);
-                if (product is null) { Log($"ARP {hive}/{view}: absent"); continue; }
-                var fields = new[] { "DisplayName", "DisplayVersion", "Publisher", "WindowsInstaller", "InstallLocation", "SystemComponent" };
-                Log($"ARP {hive}/{view}: " + string.Join(", ", fields.Select(field => field + "=" + product.GetValue(field, "(missing)"))));
-            }
-        }
-        if (arp is null || Convert.ToString(arp.GetValue("DisplayName")) != "栖迁 Arca" ||
+        var context = Native.ProductContext(package.ProductCode);
+        var assignment = Native.ProductInfo(package.ProductCode, "AssignmentType");
+        using var own = Registry.CurrentUser.OpenSubKey(@"Software\Arca\Installer");
+        var hkcu = Same(Convert.ToString(own?.GetValue("InstallDir")) ?? "", install);
+        Log($"MSI context={context}, assignment={assignment}, HKCU InstallDir={hkcu}, Start menu={File.Exists(link)}.");
+        if (context is not (1 or 2) || assignment != "0" || !hkcu)
+            throw new InvalidDataException("Windows Installer 未按当前用户范围安装或用户目录登记错误。");
+        // ARP is a display record. Its registry hive alone cannot establish the MSI installation context.
+        using var userRecord = Registry.CurrentUser.OpenSubKey(ArpKey(package.ProductCode));
+        using var machineRecord = Registry.LocalMachine.OpenSubKey(ArpKey(package.ProductCode));
+        var arp = userRecord ?? machineRecord;
+        if (arp is null || (userRecord is not null && machineRecord is not null) ||
+            Convert.ToString(arp.GetValue("DisplayName")) != "栖迁 Arca" ||
             Convert.ToString(arp.GetValue("DisplayVersion")) != package.Version ||
+            Convert.ToString(arp.GetValue("Publisher")) != "MomentumWS" ||
+            !Same(Convert.ToString(arp.GetValue("InstallLocation")) ?? "", install) ||
+            Convert.ToInt32(arp.GetValue("SystemComponent") ?? 0) != 0 ||
             Convert.ToInt32(arp.GetValue("WindowsInstaller") ?? 0) != 1)
-            throw new InvalidDataException("当前用户程序列表中未正确登记 MSI 产品。");
+            throw new InvalidDataException("程序列表记录缺失、重复或与本次安装不匹配。");
+        Log($"PASS Windows 程序列表：{(userRecord is null ? "HKLM" : "HKCU")}，显示名、版本、发布者、安装位置及 MSI 标记正确。");
         foreach (var f in package.Files)
         {
             var actual = Path.Combine(install, f.Relative); AssertTree(actual, root);
@@ -259,6 +261,15 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
         if (!File.Exists(link)) throw new InvalidDataException("开始菜单入口缺失。");
         var shortcut = ShellLinkStore.Read(link);
         if (!Same(shortcut.Target, Path.Combine(install, "Arca.exe")) || !Same(shortcut.WorkingDirectory, install)) throw new InvalidDataException("开始菜单目标或工作目录错误。");
+    }
+    private static string ArpKey(string code) => @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + code;
+    private static void VerifyRemoved(string code)
+    {
+        using var user = Registry.CurrentUser.OpenSubKey(ArpKey(code));
+        using var machine = Registry.LocalMachine.OpenSubKey(ArpKey(code));
+        if (Native.ProductContext(code) != 0 || Native.ProductInfo(code, "ProductName") is not null ||
+            user is not null || machine is not null)
+            throw new InvalidDataException("已移除产品的 MSI 或程序列表记录仍存在：" + code);
     }
     private void AssertOwnedProduct(string code)
     {

@@ -9,6 +9,22 @@ internal static class Native
     [DllImport("kernel32.dll")] private static extern uint GetSystemFirmwareTable(uint provider, uint id, byte[]? buffer, uint size);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiEnumRelatedProductsW(string upgrade, uint reserved, uint index, StringBuilder product);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiGetProductInfoW(string product, string property, StringBuilder? value, ref uint size);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    private static extern uint MsiEnumProductsExW(string product, string? userSid, uint contexts, uint index,
+        StringBuilder installed, out uint context, IntPtr sid, IntPtr sidLength);
+
+    internal static uint ProductContext(string product)
+    {
+        var installed = new StringBuilder(39);
+        // MSIINSTALLCONTEXT_ALL covers current-user managed/unmanaged products and machine products.
+        var result = MsiEnumProductsExW(product, null, 7, 0, installed, out var context, IntPtr.Zero, IntPtr.Zero);
+        if (result == 259) return 0;
+        Check(result, "MsiEnumProductsEx");
+        if (!product.Equals(installed.ToString(), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Windows Installer 返回了其他产品。");
+        return context;
+    }
+
     internal static bool FirmwareContainsVmware()
     {
         const uint rawSmbios = 0x52534D42;

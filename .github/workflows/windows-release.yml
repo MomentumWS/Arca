@@ -84,7 +84,7 @@ jobs:
                   Select-String 'Return value 3|^Error [0-9]+' -Context 4,1 | Select-Object -First 10
                 Get-ChildItem -LiteralPath $lab -Filter *.log -Recurse | ForEach-Object {
                   Write-Output $_.Name
-                  Select-String -LiteralPath $_.FullName -Pattern '^Action (start|ended)|MainEngineThread is returning|Installation (success|failed)' |
+                  Select-String -LiteralPath $_.FullName -Pattern '^Action (start|ended)|MainEngineThread is returning|Installation (success|failed)|Property\([SC]\): (ALLUSERS|MSIINSTALLPERUSER|AdminUser|Privileged) =' |
                     Select-Object -Last 8 | ForEach-Object { $_.Line }
                 }
               }
