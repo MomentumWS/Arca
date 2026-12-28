@@ -4,6 +4,14 @@ namespace AppPort.Core;
 
 public static class ReportWriter
 {
+    public static MigrationPlan CreateSuggestedPlan(ScanSnapshot snapshot)
+    {
+        var selections = snapshot.Applications.Select(app => new PlanSelection(app,
+            app.Associations.Where(item => item.IsRecommended).Select(item => item.Id).ToArray()))
+            .Where(selection => selection.AssociationIds.Count > 0);
+        return CreatePlan(snapshot, selections);
+    }
+
     public static MigrationPlan CreatePlan(ScanSnapshot snapshot, IEnumerable<PlanSelection> selections)
     {
         var applications = new List<PlanApplication>();

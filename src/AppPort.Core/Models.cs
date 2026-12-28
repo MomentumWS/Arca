@@ -34,6 +34,12 @@ public sealed record Association
     public string RuleVersion { get; init; } = "";
     public string Category { get; init; } = "";
     public bool Suggested { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRecommended => Availability == Availability.Present &&
+        (EvidenceKind == EvidenceKind.UserAdded ||
+        (Suggested && EvidenceKind == EvidenceKind.DocumentedRule && Kind != AssociationKind.Registry &&
+         !PortablePath.StartsWith("{InstallDir}", StringComparison.OrdinalIgnoreCase)));
 }
 
 public sealed record AppAssessment

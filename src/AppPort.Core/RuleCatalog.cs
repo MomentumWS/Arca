@@ -73,7 +73,6 @@ public sealed class RuleCatalog
                 if (!_matchers.TryGetValue(rule, out var matcher))
                 {
                     matcher = (MakeRegex(rule.NamePattern), rule.PublisherPattern.Length > 0 ? MakeRegex(rule.PublisherPattern) : null);
-                    _matchers.Add(rule, matcher);
                 }
                 matches = matcher.Name.IsMatch(app.Name) && (matcher.Publisher?.IsMatch(app.Publisher) ?? true);
             }

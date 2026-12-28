@@ -37,9 +37,7 @@ public sealed class AssociationItem : ObservableObject
     public Association Association { get; }
     public string Label => Association.Label;
     public bool ShowStatusLabel => !CanSelect || Association.EvidenceKind == EvidenceKind.NameCandidate;
-    public bool IsRecommended => Association.EvidenceKind == EvidenceKind.UserAdded ||
-        (Association.Suggested && Association.EvidenceKind == EvidenceKind.DocumentedRule &&
-         Association.Kind != AssociationKind.Registry && !Association.PortablePath.StartsWith("{InstallDir}", StringComparison.OrdinalIgnoreCase));
+    public bool IsRecommended => Association.IsRecommended;
     public string CheckLabel => $"将 {Label} 纳入备份范围";
     public string Path => Association.Path;
     public bool CanSelect => Association.Availability == Availability.Present;

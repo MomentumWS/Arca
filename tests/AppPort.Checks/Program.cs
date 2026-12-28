@@ -413,6 +413,21 @@ checks.Run("Rules: settings discovery finds only explicit locations and isolates
     Check.Throws<OperationCanceledException>(() => scanner.InspectSettings("kde.krita", new CancellationToken(true)));
 });
 
+checks.Run("Plan: omit empty software and unsafe implicit selections from a suggested backup", () =>
+{
+    var example = DemoData.Create();
+    var recommended = ReportWriter.CreateSuggestedPlan(example);
+    Check.True(recommended.Applications.All(app => app.SelectedAssociations.Count > 0));
+    Check.SetEqual(["demo-code", "demo-portable"], recommended.Applications.Select(app => app.Application.Id));
+    var sample = example.Applications[0].Associations[0];
+    Check.False((sample with { EvidenceKind = EvidenceKind.NameCandidate }).IsRecommended);
+    Check.False((sample with { EvidenceKind = EvidenceKind.InstallationMetadata }).IsRecommended);
+    Check.False((sample with { Kind = AssociationKind.Registry }).IsRecommended);
+    Check.False((sample with { PortablePath = @"{InstallDir}\profile" }).IsRecommended);
+    Check.False((sample with { Availability = Availability.Missing }).IsRecommended);
+    Check.True((sample with { Suggested = false, EvidenceKind = EvidenceKind.UserAdded }).IsRecommended);
+});
+
 checks.Run("Rules: defaults avoid applications, credentials and guessed parent directories", () =>
 {
     var catalog = new RuleCatalog();

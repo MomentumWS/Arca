@@ -4,7 +4,7 @@ using AppPort.Core;
 Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0 || args[0] is "--help" or "-h")
 {
-    var version = typeof(BackupEngine).Assembly.GetName().Version?.ToString(3) ?? "1.2.0";
+    var version = typeof(BackupEngine).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
     Console.WriteLine($"栖迁 Arca {version} · 软件迁移与数据保全\n用法：Arca.Cli scan|demo [--output 路径.json]\n      Arca.Cli rules\n      Arca.Cli backup 计划.json --to 新包.arca --closed [--encrypt]\n      Arca.Cli verify 包.arca [--ask-password]\n      Arca.Cli restore 包.arca --to 恢复目录 --closed [--ask-password] [--replace] [--map-user]\n      Arca.Cli rollback <本次提取的 restore-journal.json 路径> --closed\nscan 导出计划清单；backup 创建含数据的备份；verify 校验；restore 按映射恢复；rollback 仅撤销 CLI 提取目录内的文件，保留后来修改的内容。\n--closed 表示相关软件已关闭。Ctrl+C 取消。密码仅在交互控制台输入，不写入参数或日志。");
     return 0;
 }
@@ -35,11 +35,10 @@ try
     Console.WriteLine(snapshot.Scope);
     if (args.Length == 3)
     {
-        var selections = snapshot.Applications.Select(app => new PlanSelection(app,
-            app.Associations.Where(a => a.Suggested && a.Availability == Availability.Present).Select(a => a.Id).ToArray()));
-        var plan = ReportWriter.CreatePlan(snapshot, selections);
+        var plan = ReportWriter.CreateSuggestedPlan(snapshot);
         await ReportWriter.SavePlanAsync(args[2], plan, cancellation.Token);
-        Console.WriteLine($"已导出计划：{Path.GetFullPath(args[2])}\n仅纳入建议且存在的关联项；计划不含备份数据，不能恢复。");
+        if (plan.Applications.Count == 0) Console.WriteLine("未发现可自动纳入的资料，请在桌面程序中手动选择位置。");
+        Console.WriteLine($"已导出计划：{Path.GetFullPath(args[2])}\n共 {plan.Applications.Count} 个软件有建议位置。执行备份前请检查清单及授权范围。");
     }
     else if (snapshot.Warnings.Count > 0)
         Console.WriteLine("部分位置未扫描；在桌面界面或导出报告中查看提示。");
