@@ -146,6 +146,7 @@ public partial class RestoreWindow : Window
     {
         if (ModeHint is null || StartButton is null) return;
         if (!WriteAppSettings) AllowMachineRegistry.IsChecked = false;
+        if (sender == EnvironmentMode && SoftwareMode) MappingTabs.SelectedIndex = 0;
         ResetConfirmation();
         RefreshReady();
     }
@@ -185,7 +186,7 @@ public partial class RestoreWindow : Window
         var failed = _verificationError.Length > 0;
         BeforeTitle.Text = failed ? "未能载入备份" : selectedSource ? "准备校验备份" : "选择一个备份文件";
         BeforeHint.Text = failed ? _verificationError : selectedSource
-            ? "需要密码时请先填写，再点击“校验备份”。" : "可以直接将 .arca 文件拖到窗口中。";
+            ? "有密码时请先填写，再点击“校验备份”。" : "将单个 .arca 文件拖入窗口，或点击上方的选择按钮。";
         BeforeHint.SetResourceReference(TextBlock.ForegroundProperty, failed ? "ProblemInk" : "Muted");
         BeforeHint.ToolTip = failed ? _verificationError : null;
         if (idle)
@@ -205,7 +206,8 @@ public partial class RestoreWindow : Window
         MappingTabs.Visibility = showMappings ? Visibility.Visible : Visibility.Collapsed;
         WriteOptions.Visibility = showMappings ? Visibility.Visible : Visibility.Collapsed;
         ApplicationsTab.Visibility = environment ? Visibility.Visible : Visibility.Collapsed;
-        if (!environment || MappingTabs.SelectedIndex < 0) MappingTabs.SelectedIndex = environment ? 0 : 1;
+        if (!environment) MappingTabs.SelectedIndex = 1;
+        else if (MappingTabs.SelectedIndex < 0 || !_mappedSoftwareMode) MappingTabs.SelectedIndex = 0;
         MapButton.IsEnabled = verified && idle;
         MatchButton.IsEnabled = verified && idle && environment;
         ChooseInstallButton.IsEnabled = MatchButton.IsEnabled && ApplicationsGrid.SelectedItem is EnvironmentApplicationItem { ProgramRoots: > 0 };

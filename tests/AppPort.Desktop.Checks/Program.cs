@@ -73,6 +73,9 @@ internal static class Program
             finally { welcome.Close(); }
             Render(window, 1320, 900, Path.Combine(output, "arca-main.png"));
             Render(window, 1040, 720, Path.Combine(output, "arca-main-minimum.png"));
+            selected.Associations[2].IsSelected = false;
+            Render(window, 1040, 720, Path.Combine(output, "arca-two-settings.png"));
+            selected.Associations[2].IsSelected = true;
             selected.ShowMissing = true;
             Require(selected.VisibleAssociations.Count() == selected.Associations.Count, "Missing locations can be inspected");
             selected.ShowMissing = false;
@@ -111,6 +114,16 @@ internal static class Program
             var snapshot = DemoData.Create();
             var plan = ReportWriter.CreatePlan(snapshot, snapshot.Applications.Select(item =>
                 new PlanSelection(item, item.Associations.Select(source => source.Id).ToArray())));
+            var review = new BackupWindow(ReportWriter.CreatePlan(snapshot,
+                [new PlanSelection(snapshot.Applications[0], selected.Associations.Where(a => a.IsSelected)
+                    .Select(a => a.Association.Id).ToArray())]), includeAll: false);
+            try
+            {
+                ((TextBox)review.FindName("ParentPath")).Text = @"E:\我的备份";
+                ((TextBox)review.FindName("PackageName")).Text = "创作工具.arca";
+                Render(review, 816, 686, Path.Combine(output, "arca-settings-backup.png"));
+            }
+            finally { review.Close(); }
             var backup = new BackupWindow(plan);
             Require(((CheckBox)backup.FindName("FullKnownScope")).IsChecked == true, "Full known backup scope is the default");
             ((CheckBox)backup.FindName("ClosedApplications")).IsChecked = true;
@@ -145,6 +158,13 @@ internal static class Program
             var verifyPoint = verifyButton.TransformToAncestor(restoreVisual).Transform(new Point());
             Require(verifyPoint.X < 480 && verifyPoint.Y < startPoint.Y - 200,
                 "Verification belongs to the backup source area, away from the final restore action");
+            ((TextBox)restore.FindName("BundlePath")).Text = @"E:\我的备份\创作工具.arca";
+            ((TextBox)restore.FindName("TargetRoot")).Text = @"D:\恢复的资料";
+            Render(restore, 1000, 720, Path.Combine(output, "arca-review-package.png"));
+            ((RadioButton)restore.FindName("EnvironmentMode")).IsChecked = true;
+            Require(((TabControl)restore.FindName("MappingTabs")).SelectedIndex == 0,
+                "Choosing software recovery always opens the installation review tab");
+            ((TextBox)restore.FindName("BundlePath")).Clear();
             DesktopRegressionChecks.Run(restore, plan);
             restore.Close();
             if (args.Contains("--installed-preview", StringComparer.Ordinal))

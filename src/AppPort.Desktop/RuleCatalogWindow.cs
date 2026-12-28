@@ -64,7 +64,8 @@ public sealed partial class RuleCatalogWindow : Window
         LocationList.ItemsSource = rule.Locations.Select(location => new
         {
             location.Label,
-            Path = location.Path + (location.ChildNamePattern.Length == 0 ? "" : @"\〈匹配目录〉") +
+            Path = location.Path + (location.ChildNamePattern.Length == 0 ? "" :
+                location.ChildNamePattern.Contains("Profile", StringComparison.OrdinalIgnoreCase) ? @"\〈用户配置〉" : @"\〈匹配目录〉") +
                 (location.ChildRelativePath.Length == 0 ? "" : @"\" + location.ChildRelativePath),
             Pattern = location.ChildNamePattern.Length == 0 ? null : "匹配表达式  " + location.ChildNamePattern,
             Details = string.Join("  ·  ", new[] { location.Category, location.RegistryView,

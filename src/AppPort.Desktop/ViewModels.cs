@@ -110,10 +110,11 @@ public sealed class AppItem : ObservableObject
     public string Subtitle => string.Join(" · ", new[] { Assessment.App.Version, Assessment.App.Publisher }
         .Where(value => !string.IsNullOrWhiteSpace(value))) is { Length: > 0 } subtitle ? subtitle : "版本或发布者未提供";
     public string SourceDetails => Assessment.App.Source;
-    public string DetailSubtitle => Assessment.App.Source == "从规则查找设置" ? "从规则查找 · 仅设置与资料" : $"{Subtitle} · " +
+    public string DetailSubtitle => Assessment.App.Source == "从规则查找设置" ? "按规则查找的设置与资料" :
+        Assessment.App.Source.StartsWith("示例", StringComparison.Ordinal) ? Subtitle : $"{Subtitle} · " +
         (Assessment.App.Source.StartsWith("HKCU", StringComparison.Ordinal) ? "当前用户安装" :
             Assessment.App.Source.StartsWith("HKLM", StringComparison.Ordinal) ? "本机安装" : "手动或示例记录") +
-        (string.IsNullOrWhiteSpace(Assessment.App.RegistryView) ? "" : $" · {Assessment.App.RegistryView}");
+        (Assessment.App.RegistryView switch { "Registry64" => " · 64 位视图", "Registry32" => " · 32 位视图", _ => "" });
     public bool HasInstallPath => !string.IsNullOrWhiteSpace(Assessment.App.InstallLocation);
     public string InstallLocation => string.IsNullOrWhiteSpace(Assessment.App.InstallLocation)
         ? "安装目录未提供" : $"安装位置：{Assessment.App.InstallLocation}";
