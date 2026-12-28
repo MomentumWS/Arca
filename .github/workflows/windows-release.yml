@@ -3,6 +3,11 @@ run-name: Windows x64 · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      preview_recipient:
+        description: Optional public X.509 certificate (Base64 DER) for a private preview
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -106,6 +111,35 @@ jobs:
         run: |
           Get-ChildItem -LiteralPath artifacts/releases -File | Select-Object Name,Length
           Get-ChildItem -LiteralPath artifacts/releases -File -Filter *.sha256 | Get-Content
+
+      - name: Seal a requested preview for its recipient
+        if: ${{ inputs.preview_recipient != '' }}
+        env:
+          RECIPIENT_CERTIFICATE: ${{ inputs.preview_recipient }}
+        run: |
+          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String($env:RECIPIENT_CERTIFICATE))
+          if ($cert.HasPrivateKey -or $cert.NotAfter -lt (Get-Date)) { throw 'A valid public recipient is required.' }
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          $base = "Arca-$version-win-x64"
+          $files = @("$base-Setup.msi","$base.zip","$base.sha256","$base-Setup.sha256") | ForEach-Object {
+            Get-Item -LiteralPath (Join-Path 'artifacts/releases' $_)
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'review.zip'
+          Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip -CompressionLevel NoCompression
+          $payload = [Security.Cryptography.Pkcs.ContentInfo]::new([IO.File]::ReadAllBytes($zip))
+          $envelope = [Security.Cryptography.Pkcs.EnvelopedCms]::new($payload)
+          $envelope.Encrypt([Security.Cryptography.Pkcs.CmsRecipient]::new($cert))
+          [IO.File]::WriteAllBytes((Join-Path $PWD 'artifacts/preview.p7m'),$envelope.Encode())
+          Write-Output "Preview digest $((Get-FileHash -LiteralPath $zip).Hash)"
+      - name: Transfer the sealed preview
+        if: ${{ inputs.preview_recipient != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sealed-preview
+          path: artifacts/preview.p7m
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
 
   capture:
     name: Back up an isolated Windows application
