@@ -4,36 +4,15 @@
 
 重装 Windows 或换电脑前，用栖迁把选中的程序、设置和个人资料保存为一个 `.arca` 压缩包。在新电脑上，你可以核对每个软件的安装目录，恢复配置和开始菜单入口，也可以只把文件提取到新目录。
 
-[下载正式版](https://github.com/MomentumWS/Arca/releases/tag/v1.2.0) · [快速上手](docs/quick-start.txt) · [22 条软件规则](docs/software-support.md) · [验证记录](docs/validation.md)
+> **下载已暂停**　我们正在复核 Windows 运行库的分发条件和备份范围。1.0.0、1.1.0、1.2.0 的安装包与便携包已暂时撤下。各版本的[源代码与标签](https://github.com/MomentumWS/Arca/tags)仍可查看。
+
+[快速上手](docs/quick-start.txt) · [22 条软件规则](docs/software-support.md) · [验证记录](docs/validation.md)
 
 ![栖迁首页提供备份这台电脑和从备份恢复两个入口](docs/images/arca-welcome.png)
 
-## 下载与安装
+## 已安装用户须知
 
-适用于 Windows 10 1809 及以上版本和 Windows 11 的 x64 系统。两种发行包都带有 .NET 10 运行时，无需另装 .NET 或 Visual Studio。
-
-| 选择 | 下载 | 使用方式 | 校验文件 |
-| --- | --- | --- | --- |
-| 安装版 | [Arca-1.2.0-win-x64-Setup.msi](https://github.com/MomentumWS/Arca/releases/download/v1.2.0/Arca-1.2.0-win-x64-Setup.msi) | 使用 Windows 安装向导，支持从 1.1.0 升级、修复和卸载 | [MSI SHA-256](https://github.com/MomentumWS/Arca/releases/download/v1.2.0/Arca-1.2.0-win-x64-Setup.sha256) |
-| 便携版 | [Arca-1.2.0-win-x64.zip](https://github.com/MomentumWS/Arca/releases/download/v1.2.0/Arca-1.2.0-win-x64.zip) | 完整解压后运行根目录的 `Arca.exe`，保留 `app` 等子目录 | [ZIP SHA-256](https://github.com/MomentumWS/Arca/releases/download/v1.2.0/Arca-1.2.0-win-x64.sha256) |
-
-安装版默认装到当前用户的 `%LOCALAPPDATA%\Programs\Arca`，可在向导中选择其他目录。升级前请退出栖迁。便携版请解压到独立文件夹，避免混用不同版本的程序文件。
-
-本版未附 Windows 代码签名。请从本仓库的正式发行页下载，并在运行前核对 SHA-256。
-
-<details>
-<summary>如何校验下载文件</summary>
-
-下载对应的校验文件，在下载目录打开 PowerShell。下面以安装版为例，输出 `True` 表示文件哈希一致。
-
-```powershell
-$expected = (Get-Content .\Arca-1.2.0-win-x64-Setup.sha256 -Raw).Split(' ')[0]
-(Get-FileHash .\Arca-1.2.0-win-x64-Setup.msi -Algorithm SHA256).Hash -eq $expected
-```
-
-若结果为 `False`，请停止安装并从正式发行页重新下载。校验便携版时，换用表中 ZIP 和对应的校验文件。
-
-</details>
+只备份你有权处理的程序和资料。核对勾选范围，尤其是整个安装目录、按名称推测的位置、站点配置和可能含密钥的文件。备份包及日志请妥善保管。涉及许可、设备绑定或登录的应用，请遵循厂商的安装、迁移和激活流程。
 
 ## 从旧电脑迁移到新电脑
 
