@@ -1,8 +1,8 @@
 # 验证记录
 
-## 1.3 开发预览
+## 1.3.0 正式版
 
-[托管 Windows 运行记录](https://github.com/MomentumWS/Arca/actions/runs/52269572554) 中，桌面和命令行都使用单独安装的 .NET 10 桌面运行时。构建为 0 警告、0 错误。首轮通过的版本覆盖 25 项扫描和规则检查、60 项备份与恢复检查，均无跳过。后续提交另加了建议清单的回归检查。
+[预览版回归](https://github.com/MomentumWS/Arca/actions/runs/52271587851)中，26 项扫描与规则检查和 60 项传输检查全部通过，无跳过。正式版还检查离线包中的微软原版安装程序、MSI、文件摘要和启动入口。正式构建的实测结果见 [1.3.0 发行说明](https://github.com/MomentumWS/Arca/releases/tag/v1.3.0)。
 
 - 50 条规则逐个检查预期名称及发布者，排除同名辅助组件。按规则查找使用自建目录验证 Blender 多版本、JetBrains 产品隔离、文档重定向以及仅选 FancyZones 自定义布局。
 - 桌面检查覆盖切换文件时清除系统写入和覆盖选择、单独提取、窗口极限尺寸、重叠注册表分支和按钮级往返。应用程序及其测试在 GitHub 托管 Windows 运行。
@@ -58,7 +58,7 @@
 
 ## v1.0.0 首次正式发布
 
-[1.0.0 源码标签](https://github.com/MomentumWS/Arca/tree/v1.0.0) 保留了首次正式发布的代码和打包脚本。以下 0.x 记录反映当时的能力和待验证项，当前状态见顶部开发预览记录。
+[1.0.0 源码标签](https://github.com/MomentumWS/Arca/tree/v1.0.0) 保留了首次正式发布的代码和打包脚本。以下 0.x 记录反映当时的能力和待验证项，当前状态见顶部记录。
 
 ## v0.5.3 登记重试与完整恢复报告（历史记录）
 
@@ -240,7 +240,7 @@ WPF 检查新增注册表模式切换保留自定义路径、旧操作排队进�
 
 ## 复现检查
 
-在 Windows 开发环境的项目根目录运行以下命令。详细打包顺序、托管运行器检查和隔离安装测试见 [Windows 发布工作流](https://github.com/MomentumWS/Arca/blob/dev/arca-1.3/.github/workflows/windows-release.yml)。
+在 Windows 开发环境的项目根目录运行以下命令。详细打包顺序、托管运行器检查和隔离安装测试见 [Windows 发布工作流](https://github.com/MomentumWS/Arca/blob/v1.3.0/.github/workflows/windows-release.yml)。
 
 ```powershell
 dotnet build AppPort.slnx -c Release

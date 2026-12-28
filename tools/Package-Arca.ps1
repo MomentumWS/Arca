@@ -111,7 +111,7 @@ Copy-VerifiedFile (Join-Path $ProjectRoot 'README.md') 'README.md' $ProjectRoot
 if ($env:GITHUB_REPOSITORY -eq 'MomentumWS/Arca' -and $env:GITHUB_SHA -match '^[a-f0-9]{40}$') {
     $readmePath = Join-Path $versionedRelease 'README.md'
     $sourceLink = "https://github.com/MomentumWS/Arca/tree/$env:GITHUB_SHA"
-    $readmeText = [IO.File]::ReadAllText($readmePath).Replace('https://github.com/MomentumWS/Arca/tree/dev/arca-1.3', $sourceLink)
+    $readmeText = [IO.File]::ReadAllText($readmePath).Replace("https://github.com/MomentumWS/Arca/tree/v$version", $sourceLink)
     if (!$readmeText.Contains($sourceLink)) { throw 'Include a reference to the corresponding source.' }
     [IO.File]::WriteAllText($readmePath, $readmeText, [Text.UTF8Encoding]::new($false))
 }

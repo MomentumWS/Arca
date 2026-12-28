@@ -1,0 +1,36 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+pushd "%~dp0packages" || exit /b 1
+set "desktop=@NET_FILE@"
+set "app=@ARCA_FILE@"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; if ((Get-FileHash -LiteralPath $env:desktop -Algorithm SHA512).Hash -ne '@NET_HASH@' -or (Get-FileHash -LiteralPath $env:app -Algorithm SHA256).Hash -ne '@ARCA_HASH@') {exit 2}; $root=$env:ProgramW6432; if (!$root) {$root=$env:ProgramFiles}; $shared=Join-Path $root 'dotnet\shared'; foreach($d in @(Get-ChildItem -LiteralPath (Join-Path $shared 'Microsoft.WindowsDesktop.App') -Directory -ErrorAction SilentlyContinue)) {if ($d.Name -match '^10\.0\.\d+$' -and (Test-Path -LiteralPath (Join-Path $d.FullName 'PresentationFramework.dll')) -and (Test-Path -LiteralPath (Join-Path $shared ('Microsoft.NETCore.App\'+$d.Name+'\coreclr.dll')))) {exit 0}}; exit 3"
+set "result=%errorlevel%"
+if /i "%~1"=="/check" goto check
+if "%result%"=="3" goto runtime
+if not "%result%"=="0" goto invalid
+goto install
+:runtime
+echo Opening Microsoft's .NET 10 Desktop Runtime setup...
+start "" /wait "%CD%\%desktop%" /install /norestart
+set "result=%errorlevel%"
+if "%result%"=="3010" goto restart
+if not "%result%"=="0" goto stop
+:install
+start "" /wait "%SystemRoot%\System32\msiexec.exe" /i "%CD%\%app%" /norestart
+set "result=%errorlevel%"
+if "%result%"=="3010" goto restart
+if not "%result%"=="0" goto stop
+:check
+popd
+exit /b %result%
+:invalid
+echo File verification failed. Please extract the complete original download again.
+set "result=2"
+goto stop
+:restart
+echo Restart Windows and run Setup again if required.
+:stop
+echo Setup stopped. Exit code %result%.
+popd
+pause
+exit /b %result%

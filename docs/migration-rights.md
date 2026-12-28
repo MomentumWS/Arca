@@ -17,6 +17,8 @@
 
 ## 发行组件
 
-Arca 源码使用 [GPL-3.0-only](../LICENSE)。1.3 开发版使用 Windows x64 的框架依赖发布方式，程序入口的 .NET apphost 许可见[随附声明](../licenses/dotnet-apphost.txt)。请从[微软下载页面](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)安装 **.NET Desktop Runtime 10 x64**。
+Arca 源码使用 [GPL-3.0-only](../LICENSE)。1.3.0使用 Windows x64 的框架依赖发布方式，程序入口的 .NET apphost 许可见[随附声明](../licenses/dotnet-apphost.txt)。可通过[微软下载页面](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)安装 **.NET Desktop Runtime 10 x64**。
+
+离线安装包附带微软原版 Windows 桌面运行时安装程序。该组件独立适用[微软许可条款](https://dotnet.microsoft.com/en-us/dotnet_library_license.htm)。安装前请阅读微软安装向导中的许可条款。再分发时请遵循相应条件并保留原始安装程序及声明。
 
 参考 [《计算机软件保护条例》第十六条、第二十四条](https://www.cac.gov.cn/2013-02/08/c_126468744.htm) 和 [《中华人民共和国著作权法》第四十九条](https://www.ncac.gov.cn/xxfb/flfg/flfg_532/202103/t20210309_50530.html)。实际可用范围取决于适用法律、软件许可和数据处理授权。

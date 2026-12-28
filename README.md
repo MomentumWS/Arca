@@ -1,10 +1,20 @@
 # 栖迁 Arca
 
-**1.3 开发预览** · Windows x64 · [MomentumWS](https://github.com/MomentumWS) · [GPL-3.0-only](LICENSE)
+**Arca 1.3.0 正式版** · Windows x64 · [MomentumWS](https://github.com/MomentumWS) · [GPL-3.0-only](LICENSE)
 
 换电脑或重装系统时，栖迁帮你找到个人设置和资料，存进一个可校验的 `.arca` 文件。你可以在新电脑上先提取资料，再按需要恢复到软件使用的位置。
 
-> 历史安装包和便携版暂停下载，保留[历史源码和标签](https://github.com/MomentumWS/Arca/tags)。本分支提供开发预览，运行前请从[微软官网](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)安装 **.NET 10 桌面运行时 x64**。
+[下载含 .NET 的离线安装包](https://github.com/MomentumWS/Arca/releases/download/v1.3.0/Arca-1.3.0-Offline-x64.zip) · [发行说明和 SHA-256 校验文件](https://github.com/MomentumWS/Arca/releases/tag/v1.3.0)
+
+| 下载 | 适用情况 | 使用方法 |
+| --- | --- | --- |
+| [离线安装包](https://github.com/MomentumWS/Arca/releases/download/v1.3.0/Arca-1.3.0-Offline-x64.zip) | 新电脑、刚重装系统，或不确定是否已安装运行时 | 完整解压后运行 `Setup.cmd`。缺少运行时会先打开微软的安装向导，再安装栖迁。 |
+| [MSI 安装版](https://github.com/MomentumWS/Arca/releases/download/v1.3.0/Arca-1.3.0-win-x64-Setup.msi) | 已安装 .NET 10 桌面运行时 x64 | 双击 MSI。支持从 1.2.0 升级。 |
+| [ZIP 便携版](https://github.com/MomentumWS/Arca/releases/download/v1.3.0/Arca-1.3.0-win-x64.zip) | 已安装运行时且希望免安装使用 | 完整解压到新目录，运行 `Arca.exe`，保留所有子目录。 |
+
+运行环境为 Windows x64 和 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。离线包附微软原版运行时安装程序，安装运行时可能需要管理员权限。Arca 程序和安装包尚未签名。安装前可用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对下载文件。
+
+1.0.0 至 1.2.0 的下载仍暂停，[历史源码与标签](https://github.com/MomentumWS/Arca/tags)可查。
 
 [快速上手](docs/quick-start.txt) · [50 条软件规则](docs/software-support.md) · [授权与资料检查](docs/migration-rights.md) · [备份格式](docs/backup-format.md)
 
@@ -67,6 +77,6 @@ dotnet run --project tests/AppPort.Desktop.Checks -c Release
 
 [Windows 发布工作流](https://github.com/MomentumWS/Arca/actions/workflows/windows-release.yml) 由维护者手动启动。在 GitHub 托管环境构建安装版和便携版，检查发行目录、图标、命令行、桌面界面、Windows Installer 和跨机恢复。打包脚本位于 `tools/`，需要 PowerShell 7、Python 和 .NET 10 SDK，原生测试程序还需要 MSVC x64 工具。
 
-[开发源码](https://github.com/MomentumWS/Arca/tree/dev/arca-1.3) · [设计说明](docs/design.md) · [验证记录](docs/validation.md) · [提交问题](https://github.com/MomentumWS/Arca/issues)
+[1.3.0 对应源码](https://github.com/MomentumWS/Arca/tree/v1.3.0) · [设计说明](docs/design.md) · [验证记录](docs/validation.md) · [提交问题](https://github.com/MomentumWS/Arca/issues)
 
 Copyright © 2026 MomentumWS. 栖迁 Arca 采用 [GNU GPL v3.0 only](LICENSE)。程序入口所用的 .NET apphost 许可见[声明](licenses/dotnet-apphost.txt)。
