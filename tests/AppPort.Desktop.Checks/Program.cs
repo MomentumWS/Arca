@@ -164,6 +164,7 @@ internal static class Program
             ((RadioButton)restore.FindName("EnvironmentMode")).IsChecked = true;
             Require(((TabControl)restore.FindName("MappingTabs")).SelectedIndex == 0,
                 "Choosing software recovery always opens the installation review tab");
+            Render(restore, 1000, 720, Path.Combine(output, "arca-review-environment.png"));
             ((TextBox)restore.FindName("BundlePath")).Clear();
             DesktopRegressionChecks.Run(restore, plan);
             restore.Close();
@@ -210,7 +211,7 @@ internal static class Program
             visual.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width * 2, height * 2, 192, 192, PixelFormats.Pbgra32);
         var backdrop = new DrawingVisual();
         using (var drawing = backdrop.RenderOpen())
             drawing.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
