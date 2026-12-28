@@ -16,6 +16,12 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--review" }))
+        {
+            try { ReleaseReview.InspectAll().GetAwaiter().GetResult(); }
+            catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }
+            return;
+        }
         // This path never opens an MSI session, creates a user directory, or starts msiexec.
         if (args.SequenceEqual(new[] { "--guard-check" }))
         {
@@ -407,5 +413,74 @@ internal sealed record Package(string Path, string Version, string ProductCode, 
             throw new InvalidDataException("MSI 缺少桌面程序、命令行或核心文件。");
         log($"PASS MSI {version}：SHA-256、{files.Count} 项数据库元数据及内嵌内容已校验。");
         return new(path, version, properties["ProductCode"], files);
+    }
+}
+
+internal static class ReleaseReview
+{
+    private static readonly System.Net.Http.HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(3) };
+
+    internal static async Task InspectAll()
+    {
+        if (!HostedWindows.IsArcaRunner) throw new InvalidOperationException();
+        foreach (var release in new[]
+        {
+            ("1.0.0", "bd44a02933f4af1d6e62372f034025f50d8ec06cc299be93a3aa207a2cce1bb6", "4c408bfacb1a9dd75d98267c6b49405487e38a133861e384ce9a00a60887d2d7"),
+            ("1.1.0", "c2b22cfbe5c020ee1d8ae7306a803ecbb55bf8034bacee0b927b8b8577b8f011", "a919015e8dec11856a202c6079287de930b2f5a0f2e27f69ae88c270b23fc235"),
+            ("1.2.0", "c650bca30c1477ce4c3533fd29771f89ef70edae62c370e218cb69ab56627802", "e49a308631fed67d5a9a874f3ba0b00ad49a9a7f01c3a4e2d7b779ce8d1b5787")
+        }) await Inspect(release.Item1, release.Item2, release.Item3);
+    }
+
+    private static async Task Inspect(string version, string zipHash, string msiHash)
+    {
+        var folder = Directory.CreateTempSubdirectory("arca-inspection-").FullName;
+        var prefix = $"Arca-{version}-win-x64";
+        var url = "https://github.com/MomentumWS/Arca/releases/download/v" + version + "/";
+        async Task<string> Download(string name, string hash)
+        {
+            var path = Path.Combine(folder, name);
+            await File.WriteAllBytesAsync(path, await Client.GetByteArrayAsync(url + name));
+            var receipt = (await Client.GetStringAsync(url + Path.GetFileNameWithoutExtension(name) + ".sha256")).Trim();
+            if (!hash.Equals(Acceptance.Hash(path), StringComparison.OrdinalIgnoreCase) ||
+                !receipt.Equals(hash + "  " + name, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(name);
+            return path;
+        }
+        using var archive = System.IO.Compression.ZipFile.OpenRead(await Download(prefix + ".zip", zipHash));
+        var msi = Package.Load(await Download(prefix + "-Setup.msi", msiHash), version, msiHash.ToUpperInvariant(), folder, Console.WriteLine);
+        using var db = new MsiDatabase(msi.Path);
+        foreach (var row in db.Rows("SELECT `Type`,`Source`,`Target` FROM `CustomAction`", 3))
+            Console.WriteLine($"MSI action {version} {string.Join(" ", row)}");
+        var manifest = msi.Files.ToDictionary(item => item.Relative.Replace('\\','/'), item => item.Sha256);
+        static string Digest(System.IO.Compression.ZipArchiveEntry entry)
+        {
+            using var stream = entry.Open();
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+        var files = archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToDictionary(e =>
+            e.FullName.StartsWith(prefix + "/", StringComparison.Ordinal) ? e.FullName[(prefix.Length+1)..] : throw new InvalidDataException(e.FullName), Digest);
+        var diff = manifest.Keys.Union(files.Keys).Where(name => manifest.GetValueOrDefault(name) != files.GetValueOrDefault(name)).ToArray();
+        Console.WriteLine($"Review {version} MSI={manifest.Count} ZIP={files.Count} differences={diff.Length} {string.Join(", ",diff.Take(30))}");
+        string Read(string name)
+        {
+            using var input = new StreamReader(archive.GetEntry(prefix + "/" + name)!.Open());
+            return input.ReadToEnd();
+        }
+        Console.WriteLine($"Source link {version} = {Read("README.md").Contains("https://github.com/MomentumWS/Arca/tree/v" + version)} GPL={Read("LICENSE").Contains("Version 3, 29 June 2007")} rules={files.Keys.Count(n=>n.StartsWith("app/adapters/"))}");
+        Console.WriteLine($"Notices {version} {string.Join(", ", files.Keys.Where(n=>n.StartsWith("licenses/")))}");
+        Console.WriteLine($"Programs {version} {string.Join(", ", files.Keys.Where(n=>n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))}");
+        using var config = JsonDocument.Parse(Read("app/Arca.runtimeconfig.json"));
+        var runtime = config.RootElement.GetProperty("runtimeOptions").GetProperty("includedFrameworks")[0].GetProperty("version").GetString()!;
+        var runtimeHashes = new HashSet<string>();
+        foreach (var name in new[] { "microsoft.netcore.app.runtime.win-x64", "microsoft.windowsdesktop.app.runtime.win-x64" })
+        {
+            using var data = await Client.GetStreamAsync($"https://api.nuget.org/v3-flatcontainer/{name}/{runtime}/{name}.{runtime}.nupkg");
+            using var pack = new System.IO.Compression.ZipArchive(data);
+            var licenses = pack.Entries.Where(e => e.FullName.Contains("license", StringComparison.OrdinalIgnoreCase) || e.FullName.Contains("notice", StringComparison.OrdinalIgnoreCase));
+            foreach (var entry in licenses) Console.WriteLine($"License {name} {runtime} {entry.FullName} included={files.ContainsValue(Digest(entry))}");
+            foreach (var entry in pack.Entries.Where(e => e.FullName.StartsWith("runtimes/"))) runtimeHashes.Add(Digest(entry));
+        }
+        var binaries = files.Where(e=>e.Key.EndsWith(".dll",StringComparison.OrdinalIgnoreCase) || e.Key.EndsWith(".exe",StringComparison.OrdinalIgnoreCase));
+        Console.WriteLine($"Binary review {version} {runtime} matched={binaries.Count(e => runtimeHashes.Contains(e.Value))} remaining={string.Join(", ",binaries.Where(e=>!runtimeHashes.Contains(e.Value)).Select(e=>e.Key))}");
+        Console.WriteLine($"Other files {version} {string.Join(", ",files.Keys.Where(n=>!n.EndsWith(".dll") && !n.EndsWith(".exe") && !n.StartsWith("app/adapters/") && !n.StartsWith("licenses/")))}");
     }
 }
