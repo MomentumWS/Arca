@@ -4,7 +4,7 @@
         Title="创建备份 · 栖迁 Arca" Width="828" Height="748" MinWidth="720" MinHeight="580"
         Background="{StaticResource CanvasBrush}" Style="{StaticResource {x:Type Window}}"
         WindowStartupLocation="CenterOwner" Closing="Window_Closing">
-    <Grid Margin="24,20">
+    <Grid Margin="22,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -30,27 +30,22 @@
                                       ToolTip="选中后也会包含主界面未勾选的程序和数据位置，以及暂时无法访问的位置。"/>
                             <TextBlock Text="备份范围" FontSize="15" FontWeight="SemiBold"/>
                         </DockPanel>
-                        <Border Background="{StaticResource Tint}" CornerRadius="8" Padding="14,10" Margin="0,12,0,8">
-                            <UniformGrid Rows="1" Columns="3">
-                                <StackPanel>
-                                    <TextBlock Text="程序位置" Style="{StaticResource Caption}"/>
-                                    <TextBlock x:Name="ProgramCount" FontSize="19" FontWeight="SemiBold"
-                                               Foreground="{StaticResource AccentInk}" Margin="0,3,0,0"/>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="配置与资料" Style="{StaticResource Caption}"/>
-                                    <TextBlock x:Name="DataCount" FontSize="19" FontWeight="SemiBold"
-                                               Foreground="{StaticResource AccentInk}" Margin="0,3,0,0"/>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="注册表分支" Style="{StaticResource Caption}"/>
-                                    <TextBlock x:Name="RegistryCount" FontSize="19" FontWeight="SemiBold"
-                                               Foreground="{StaticResource AccentInk}" Margin="0,3,0,0"/>
-                                </StackPanel>
-                            </UniformGrid>
-                        </Border>
+                        <UniformGrid Rows="1" Columns="3" Margin="0,10,0,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="程序" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ProgramCount" FontSize="16" FontWeight="SemiBold" Margin="9,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="设置与资料" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="DataCount" FontSize="16" FontWeight="SemiBold" Margin="9,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="注册表" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="RegistryCount" FontSize="16" FontWeight="SemiBold" Margin="9,0,0,0"/>
+                            </StackPanel>
+                        </UniformGrid>
                         <TextBlock x:Name="ScopeNotice" Margin="0,2,0,5" FontSize="12" Foreground="{StaticResource WarningInk}"/>
-                        <Expander Header="查看每款软件的备份位置" Foreground="{StaticResource AccentInk}" FontSize="12">
+                        <Expander Header="查看位置清单" Foreground="{StaticResource AccentInk}" FontSize="12">
                             <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <TextBlock x:Name="RangeText" Foreground="{StaticResource Muted}" Margin="16,8,8,0"
                                            TextWrapping="Wrap" LineHeight="20"/>
@@ -103,7 +98,7 @@
                                FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
                     <TextBox x:Name="ResultText" Style="{StaticResource SelectableText}" AcceptsReturn="True" Margin="0,4,0,0"
                              MinHeight="18" MaxHeight="52" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="备份记录"
-                             Text="请把备份存到重装后仍能访问的磁盘。"/>
+                             Text="请选择重装后仍可访问的磁盘。请勿分享含账号或授权信息的备份。"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -111,7 +106,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <CheckBox x:Name="ClosedApplications" Checked="InputsChanged" Unchecked="InputsChanged"
                       ToolTip="请先关闭相关软件，并确保数据库停止写入或已完成导出。">
-                <TextBlock Text="我已关闭相关软件，数据库已停止写入或完成导出。" TextWrapping="Wrap"/>
+                <TextBlock Text="我有权备份所选内容，已关闭相关软件并停止数据库写入。" TextWrapping="Wrap"/>
             </CheckBox>
             <DockPanel Grid.Row="1" Margin="0,12,0,0">
                 <Button DockPanel.Dock="Left" x:Name="CancelButton" Content="返回" Click="Cancel_Click" Padding="16,9"/>

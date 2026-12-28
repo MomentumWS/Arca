@@ -92,7 +92,7 @@
                     <Grid>
                         <TextBox x:Name="BundlePath" Style="{StaticResource Field}" TextChanged="BundleChanged"
                                  AutomationProperties.Name="备份文件路径" ToolTip="输入路径或拖入一个 .arca 备份文件"/>
-                        <TextBlock Text="在此输入路径，或直接拖入 .arca 备份文件" VerticalAlignment="Center" Margin="12,0"
+                        <TextBlock Text="拖入 .arca 文件，或填写路径" VerticalAlignment="Center" Margin="12,0"
                                    IsHitTestVisible="False" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="#687B98">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -124,12 +124,12 @@
                     <Border DockPanel.Dock="Left" Background="#EEF3FA" CornerRadius="9" Padding="3" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="EnvironmentMode" Style="{StaticResource ModeChoice}" GroupName="RestoreMode"
-                                         Content="恢复软件与配置" IsChecked="True" Checked="DestinationOptionChanged"/>
+                                         Content="恢复软件与配置" Checked="DestinationOptionChanged"/>
                             <RadioButton x:Name="ExtractionMode" Style="{StaticResource ModeChoice}" GroupName="RestoreMode"
-                                         Content="仅提取文件" Checked="DestinationOptionChanged"/>
+                                         Content="仅提取文件" IsChecked="True" Checked="DestinationOptionChanged"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="ModeHint" Text="将程序和用户配置分别恢复到对应位置。需要驱动或服务时，请先安装原软件。"
+                    <TextBlock x:Name="ModeHint" Text="提取到指定目录，注册表保存为 JSON。"
                                Style="{StaticResource Caption}" Margin="14,0,0,0" VerticalAlignment="Center"/>
                 </DockPanel>
                 <DockPanel Margin="0,12,0,0">
@@ -206,12 +206,12 @@
             <Border x:Name="WriteOptions" Style="{StaticResource Surface}" Padding="14,10" Visibility="Collapsed">
                 <StackPanel>
                     <WrapPanel x:Name="IntegrationOptions" Margin="0,0,0,8">
-                        <CheckBox x:Name="CreateStartMenu" Content="重建开始菜单" IsChecked="True"
+                        <CheckBox x:Name="CreateStartMenu" Content="重建开始菜单" IsChecked="False"
                                   Checked="RestoreChoiceChanged" Unchecked="RestoreChoiceChanged" Margin="0,0,22,0"/>
-                        <CheckBox x:Name="RegisterApplications" Content="登记程序和 App Paths" IsChecked="True"
+                        <CheckBox x:Name="RegisterApplications" Content="登记程序和 App Paths" IsChecked="False"
                                   Checked="RestoreChoiceChanged" Unchecked="RestoreChoiceChanged" Margin="0,0,22,0"
                                   ToolTip="登记到当前用户的程序列表，保留已有入口。驱动、服务和系统组件需要官方安装器。"/>
-                        <CheckBox x:Name="RestoreApplicationRegistry" Content="恢复应用注册表" IsChecked="True"
+                        <CheckBox x:Name="RestoreApplicationRegistry" Content="恢复应用注册表" IsChecked="False"
                                   Checked="DestinationOptionChanged" Unchecked="DestinationOptionChanged" Margin="0,0,22,0"/>
                         <CheckBox x:Name="AllowMachineRegistry" Content="允许写入机器级设置"
                                   ToolTip="写入 HKLM 需要管理员权限" Checked="DestinationOptionChanged" Unchecked="DestinationOptionChanged"/>

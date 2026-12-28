@@ -10,10 +10,14 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,16">
-            <Button DockPanel.Dock="Right" Content="返回" IsCancel="True" VerticalAlignment="Center" Padding="16,8"/>
+            <Button x:Name="LookupButton" DockPanel.Dock="Right" Content="查找这款软件的设置"
+                    Style="{StaticResource PrimaryButton}" Click="Lookup_Click" Padding="16,9" VerticalAlignment="Center"
+                    ToolTip="只检查规则列出的位置，找到后在主窗口中核对。"/>
+            <Button DockPanel.Dock="Right" Content="返回" Style="{StaticResource TextButton}" IsCancel="True"
+                    Margin="0,0,10,0" VerticalAlignment="Center" Padding="12,8"/>
             <StackPanel Margin="0,0,20,0">
                 <TextBlock Text="软件位置规则" FontSize="23" FontWeight="SemiBold"/>
-                <TextBlock Text="规则用于查找常见位置。实际能否迁移，仍需在目标电脑上确认。" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                <TextBlock Text="选择软件，查看可保存的个人设置与资料。" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
             </StackPanel>
         </DockPanel>
         <Grid Grid.Row="1">
@@ -27,7 +31,7 @@
                     <StackPanel DockPanel.Dock="Top">
                         <DockPanel Margin="2,1,2,10">
                             <TextBlock x:Name="ResultCount" DockPanel.Dock="Right" Style="{StaticResource Caption}"/>
-                            <TextBlock Text="搜索软件或路径" FontWeight="SemiBold"/>
+                            <TextBlock Text="搜索软件或设置" FontWeight="SemiBold"/>
                         </DockPanel>
                         <Grid Margin="0,0,0,9">
                             <TextBox x:Name="RuleSearch" Style="{StaticResource Field}" TextChanged="SearchChanged"
@@ -87,10 +91,10 @@
                             <ItemsControl x:Name="LocationList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="#F5F8FE" CornerRadius="8" Margin="0,0,0,8" Padding="12,10">
+                                        <Border BorderThickness="0,0,0,1" BorderBrush="{StaticResource Line}" Margin="0,0,0,6" Padding="2,8">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
-                                                <TextBox Text="{Binding Path, Mode=OneWay}" Style="{StaticResource SelectableText}" Margin="0,5,0,0"/>
+                                                <TextBox Text="{Binding Path, Mode=OneWay}" ToolTip="{Binding Pattern}" Style="{StaticResource SelectableText}" Margin="0,5,0,0"/>
                                                 <TextBlock Text="{Binding Details}" Margin="0,5,0,0" FontSize="12" Foreground="{StaticResource AccentInk}"/>
                                             </StackPanel>
                                         </Border>

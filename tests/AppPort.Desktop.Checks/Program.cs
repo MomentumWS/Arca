@@ -73,6 +73,10 @@ internal static class Program
             finally { welcome.Close(); }
             Render(window, 1320, 900, Path.Combine(output, "arca-main.png"));
             Render(window, 1040, 720, Path.Combine(output, "arca-main-minimum.png"));
+            selected.ShowMissing = true;
+            Require(selected.VisibleAssociations.Count() == selected.Associations.Count, "Missing locations can be inspected");
+            selected.ShowMissing = false;
+            Require(selected.VisibleAssociations.Count() == 3, "Missing locations collapse without affecting selected locations");
             window.SelectedApp = null;
             Require(window.ShowDetailEmpty && !window.ShowDetail, "Detail empty state");
             Render(window, 1260, 840, Path.Combine(output, "appport-empty-detail.png"));
@@ -82,13 +86,18 @@ internal static class Program
             var catalogSearch = (TextBox)catalog.FindName("RuleSearch");
             var locations = (ItemsControl)catalog.FindName("LocationList");
             var count = new RuleCatalog().Rules.Count;
-            Require(catalogList.Items.Count == count && count >= 22, "All bundled rules appear in the catalog");
+            Require(catalogList.Items.Count == count && count == 50, "All bundled rules appear in the catalog");
             for (var index = 0; index < catalogList.Items.Count; index++)
             {
                 catalogList.SelectedIndex = index;
                 Require(catalogDetails.Text.Contains("https://") && locations.Items.Count > 0,
                     "Each catalog selection renders locations and official sources");
             }
+            catalogSearch.Text = "Blender";
+            Require(catalogList.Items.Count == 1 && locations.Items.Count == 2, "Blender versioned preferences and start file");
+            Render(catalog, 940, 680, Path.Combine(output, "arca-rules-blender.png"));
+            catalogSearch.Text = "快捷键";
+            Require(catalogList.Items.Count >= 8, "Searching a category also finds editor settings");
             catalogSearch.Text = @"Wondershare\PDFelement9";
             Require(catalogList.Items.Count == 1 && catalogDetails.Text.Contains("wondershare") &&
                 locations.Items.Count >= 4, "Searching a data path shows that software's locations");
@@ -106,14 +115,20 @@ internal static class Program
             Require(((CheckBox)backup.FindName("FullKnownScope")).IsChecked == true, "Full known backup scope is the default");
             ((CheckBox)backup.FindName("ClosedApplications")).IsChecked = true;
             Require(!((Button)backup.FindName("StartButton")).IsEnabled, "Demo cannot perform a real backup");
+            ((CheckBox)backup.FindName("ClosedApplications")).IsChecked = false;
             Render(backup, 840, 760, Path.Combine(output, "arca-backup.png"));
             Render(backup, 740, 610, Path.Combine(output, "arca-backup-minimum.png"));
             RequireVisibleAction(backup, 610);
             backup.Close();
             var restore = new RestoreWindow([]);
+            Require(((RadioButton)restore.FindName("ExtractionMode")).IsChecked == true &&
+                new[] { "RestoreApplicationRegistry", "CreateStartMenu", "RegisterApplications", "AllowMachineRegistry" }
+                    .All(name => ((CheckBox)restore.FindName(name)).IsChecked != true),
+                "Extraction is the default, system writes require a separate choice");
             ((CheckBox)restore.FindName("ClosedApplications")).IsChecked = true;
             Require(!((Button)restore.FindName("StartButton")).IsEnabled, "Restore requires a verified bundle and mappings");
             Require(((RadioButton)restore.FindName("KeepExisting")).IsChecked == true, "Restore preserves existing files by default");
+            ((CheckBox)restore.FindName("ClosedApplications")).IsChecked = false;
             Render(restore, 1120, 850, Path.Combine(output, "arca-restore.png"));
             Render(restore, 960, 680, Path.Combine(output, "arca-restore-minimum.png"));
             RequireVisibleAction(restore, 680);

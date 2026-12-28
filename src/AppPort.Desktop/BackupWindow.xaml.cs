@@ -26,7 +26,9 @@ public partial class BackupWindow : Window
         _selectedPlan = plan;
         _fullKnownPlan = fullKnownPlan ?? plan;
         FullKnownScope.IsChecked = includeAll;
-        FullKnownScope.IsEnabled = fullKnownPlan is not null;
+        FullKnownScope.IsEnabled = fullKnownPlan is not null && fullKnownPlan.Applications.All(app =>
+            app.SelectedAssociations.Any(item => item.Kind == AssociationKind.Directory &&
+                item.Path.Equals(app.Application.InstallLocation, StringComparison.OrdinalIgnoreCase)));
         ParentPath.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         PackageName.Text = $"Arca-{DateTime.Now:yyyyMMdd-HHmmss}.arca";
         UpdateScopePreview();
@@ -92,7 +94,9 @@ public partial class BackupWindow : Window
             ranges.AppendLine();
         }
         if (missingPrograms > 0)
-            notices.Add($"{missingPrograms} 个软件缺少完整程序目录" + (all ? "，备份将标记为不完整" : "，目标机需要先安装软件"));
+            notices.Add(all ? $"{missingPrograms} 个软件缺少完整程序目录，备份将标记为不完整" :
+                $"有 {missingPrograms} 个软件仅保存所选资料，请在新电脑安装对应软件");
+        if (programs > 0) notices.Add("包含程序位置，请核对软件许可和设备限制");
         if (programOnly > 0)
             notices.Add($"{programOnly} 个软件只选了程序目录，请核对是否需要补充配置和资料");
         if (inaccessible > 0) notices.Add($"{inaccessible} 个位置暂时无法读取");
@@ -160,7 +164,7 @@ public partial class BackupWindow : Window
                 ? "请为每个软件选择至少一个位置。" :
             !PathPolicy.IsLocalAbsolute(ParentPath.Text.Trim()) ? "请选择完整的保存目录。" :
             string.IsNullOrWhiteSpace(PackageName.Text) ? "请填写备份文件名。" :
-            ClosedApplications.IsChecked != true ? "请先确认已关闭相关软件。" : "";
+            ClosedApplications.IsChecked != true ? "请核对范围并勾选确认。" : "";
         ReadyHint.Text = hint.Length == 0 ? "已准备好创建备份。" : hint;
         StartButton.IsEnabled = hint.Length == 0;
     }

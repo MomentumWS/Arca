@@ -87,6 +87,7 @@ public partial class RestoreWindow : Window
     private void BundleChanged(object sender, TextChangedEventArgs e)
     {
         if (_operation is not null) return;
+        if (ExtractionMode is not null) ExtractionMode.IsChecked = true;
         BundlePassword?.Clear();
         InvalidateBundle();
     }
@@ -114,6 +115,12 @@ public partial class RestoreWindow : Window
     {
         if (MappingsGrid is null || _operation is not null) return;
         _manifest = null;
+        // Opt-in choices and an overwrite request are valid only for the reviewed archive.
+        CreateStartMenu.IsChecked = false;
+        RegisterApplications.IsChecked = false;
+        RestoreApplicationRegistry.IsChecked = false;
+        AllowMachineRegistry.IsChecked = false;
+        KeepExisting.IsChecked = true;
         _verifiedSummary = "";
         _verificationError = "";
         _mappedSoftwareMode = false;
@@ -174,6 +181,7 @@ public partial class RestoreWindow : Window
 
         LoadButton.IsEnabled = idle && selectedSource;
         BeforeVerification.Visibility = showMappings ? Visibility.Collapsed : Visibility.Visible;
+        DestinationCard.Visibility = showMappings || selectedSource ? Visibility.Visible : Visibility.Collapsed;
         var failed = _verificationError.Length > 0;
         BeforeTitle.Text = failed ? "未能载入备份" : selectedSource ? "准备校验备份" : "选择一个备份文件";
         BeforeHint.Text = failed ? _verificationError : selectedSource
@@ -188,11 +196,11 @@ public partial class RestoreWindow : Window
         }
         TargetRootLabel.Text = environment ? "日志与未匹配资料" : "文件提取目录";
         ModeHint.Text = environment
-            ? "将程序和用户配置分别恢复到对应位置。需要驱动或服务时，请先安装原软件。"
+            ? "按位置恢复。请先安装需要授权或系统组件的软件。"
             : "文件保存到所选目录，注册表导出为 JSON。";
         ConfirmationText.Text = environment
-            ? "我已关闭相关软件，并核对安装目录、数据位置和覆盖方式。"
-            : "我已核对文件提取目录和覆盖方式。";
+            ? "我有权恢复这些内容，已关闭相关软件并核对写入位置和覆盖方式。"
+            : "我有权提取这些文件，已核对目录和覆盖方式。";
         StartButton.Content = environment ? "开始恢复" : "开始提取";
         MappingTabs.Visibility = showMappings ? Visibility.Visible : Visibility.Collapsed;
         WriteOptions.Visibility = showMappings ? Visibility.Visible : Visibility.Collapsed;
@@ -393,7 +401,7 @@ public partial class RestoreWindow : Window
             using var bundle = await BundleStore.OpenAsync(BundlePath.Text.Trim(), BundlePassword.Password.Length == 0 ? null : BundlePassword.Password, token);
             await BundleStore.VerifyAsync(bundle, CreateProgress(), token);
             token.ThrowIfCancellationRequested();
-            if (_targetInstalledApps is null)
+            if (SoftwareMode && _targetInstalledApps is null)
             {
                 _inventoryWarnings.Clear();
                 _targetInstalledApps = await Task.Run(() => InstalledAppsReader.Read(_inventoryWarnings, token), token);
@@ -422,7 +430,12 @@ public partial class RestoreWindow : Window
 
     private void Map_Click(object sender, RoutedEventArgs e)
     {
-        try { ResetConfirmation(); BuildMappings(); ResultText.Text = "已更新恢复目标。请重新核对目录与覆盖方式，再完成底部确认。"; }
+        if (SoftwareMode && _targetInstalledApps is null && _manifest is not null)
+        {
+            Match_Click(sender, e);
+            return;
+        }
+        try { ResetConfirmation(); BuildMappings(); ResultText.Text = "已更新恢复目标，请核对目录和覆盖方式。"; }
         catch (Exception ex) { ResultText.Text = $"无法生成映射：{ex.Message}"; }
         RefreshReady();
     }

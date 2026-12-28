@@ -81,6 +81,14 @@ internal static class DesktopRegressionChecks
         var child = directory with { Id = "child", Path = directory.Path + @"\Profiles", Label = "个人资料" };
         var external = directory with { Id = "external", Path = @"D:\Fixture\NoteApp2", Label = "其他资料" };
         var application = new InstalledApp { Id = "notes", Name = "Notes", InstallLocation = directory.Path };
+        var defaults = new AppItem(new AppAssessment { App = application, Associations =
+        [
+            directory with { EvidenceKind = EvidenceKind.InstallationMetadata },
+            external with { EvidenceKind = EvidenceKind.NameCandidate, Suggested = true },
+            child with { EvidenceKind = EvidenceKind.DocumentedRule, Suggested = false }
+        ]});
+        Require(defaults.SelectedLocationCount == 0 && !defaults.HasFullProgramSelection,
+            "An installed program, a broad guess and a review-only location all start unchecked");
         var model = new AppItem(new AppAssessment { App = application, Associations = [directory, child, external] }, includeAll: true);
         model.Associations[1].IsSelected = false;
         model.Associations[2].IsSelected = false;
@@ -110,6 +118,8 @@ internal static class DesktopRegressionChecks
         var window = new RestoreWindow([]);
         try
         {
+            ((RadioButton)window.FindName("EnvironmentMode")).IsChecked = true;
+            ((CheckBox)window.FindName("RestoreApplicationRegistry")).IsChecked = true;
             var app = new InstalledApp { Id = "shared", Name = "Shared settings" };
             BackupRoot Settings(string view) => new()
             {
@@ -206,6 +216,7 @@ internal static class DesktopRegressionChecks
             restore = new RestoreWindow([installed]);
             ((TextBox)restore.FindName("TargetRoot")).Text = Path.Combine(fixture, "environment-journal");
             ((TextBox)restore.FindName("BundlePath")).Text = package;
+            ((RadioButton)restore.FindName("EnvironmentMode")).IsChecked = true;
             ((CheckBox)restore.FindName("CreateStartMenu")).IsChecked = false;
             ((CheckBox)restore.FindName("RegisterApplications")).IsChecked = false;
             ((Button)restore.FindName("LoadButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -243,6 +254,16 @@ internal static class DesktopRegressionChecks
             WaitForOperation(restore);
             Require(((TextBox)restore.FindName("ResultText")).Text.StartsWith("已选内容恢复完成") &&
                 File.ReadAllText(Path.Combine(fixture, "chosen-target", "settings.json")) == contents, "Environment button flow actually uses the edited installation mapping");
+            ((CheckBox)restore.FindName("CreateStartMenu")).IsChecked = true;
+            ((CheckBox)restore.FindName("RegisterApplications")).IsChecked = true;
+            ((CheckBox)restore.FindName("RestoreApplicationRegistry")).IsChecked = true;
+            ((RadioButton)restore.FindName("ReplaceExisting")).IsChecked = true;
+            ((TextBox)restore.FindName("BundlePath")).Text = Path.Combine(fixture, "another.arca");
+            Require(new[] { "CreateStartMenu", "RegisterApplications", "RestoreApplicationRegistry", "ClosedApplications" }
+                .All(name => ((CheckBox)restore.FindName(name)).IsChecked != true) &&
+                ((RadioButton)restore.FindName("KeepExisting")).IsChecked == true &&
+                ((RadioButton)restore.FindName("ExtractionMode")).IsChecked == true,
+                "A different archive cannot inherit system writes, overwrite mode or confirmation");
             Console.WriteLine("PASS Desktop transfer buttons: create package, verify, generate mappings and restore exact fixture bytes.");
         }
         finally
@@ -273,6 +294,7 @@ internal static class DesktopRegressionChecks
         try
         {
             ((PasswordBox)restore.FindName("BundlePassword")).Password = "fixture-password-never-export";
+            ((RadioButton)restore.FindName("EnvironmentMode")).IsChecked = true;
             var result = new RestoreResult { RestoredFiles = 775, BytesRestored = 143450000, Issues =
                 [new("ExistingDirectoryMetadataKept", @"D:\Fixture\settings", "Existing directory kept", TransferIssueLevel.Information),
                  new("TargetWriteAccessDenied", @"D:\Fixture\denied", "Access denied, fixture") ] };

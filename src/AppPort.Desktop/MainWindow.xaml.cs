@@ -46,7 +46,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (demo)
         {
             LoadSnapshot(DemoData.Create());
-            SetStatus("示例模式：以下软件和路径为演示数据，不代表这台电脑。导出的计划也会标记为示例。");
+            SetStatus("示例模式仅供预览，扫描本机后即可备份。");
         }
     }
 
@@ -86,8 +86,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ? "示例模式不读取演示路径。扫描本机或添加真实目录后可估算体积。"
         : "估算全部已勾选软件中的已选文件与目录；注册表项不计体积";
     public string InventorySummary => $"共 {_apps.Count:N0} 个软件";
-    public string CatalogSummary => $"软件规则 · {_scanner.Rules.Count}";
-    public string CoverageSummary => $"{_apps.Count(app => app.Assessment.RuleIds.Count > 0):N0} 个匹配到专用规则";
+    public string CatalogSummary => $"软件规则  {_scanner.Rules.Count}";
+    public string CoverageSummary => $"{_apps.Count(app => app.Assessment.RuleIds.Count > 0):N0} 个有专用规则";
     public string SelectionSummary
     {
         get
@@ -123,14 +123,42 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void Rules_Click(object sender, RoutedEventArgs e)
+    private async void Rules_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             var ruleId = SelectedApp?.Assessment.RuleIds.FirstOrDefault()?.Split('@')[0];
-            new RuleCatalogWindow(_scanner.Rules, ruleId) { Owner = this }.ShowDialog();
+            var dialog = new RuleCatalogWindow(_scanner.Rules, ruleId, CanInteract && !IsDemo) { Owner = this };
+            if (dialog.ShowDialog() != true || dialog.ChosenRuleId is not { } id || !CanInteract || IsDemo) return;
+            var matches = _apps.Where(app => app.Assessment.RuleIds.Any(value =>
+                value.StartsWith(id + "@", StringComparison.Ordinal))).ToList();
+            if (matches.Count > 0)
+            {
+                Reveal(matches[0]);
+                SetStatus(matches.Count == 1 ? "已定位清单中的软件，请核对要保存的位置。" :
+                    $"有 {matches.Count} 个版本使用此规则，已定位第一个。请核对版本和安装目录。");
+                return;
+            }
+            var token = BeginOperation("正在查找这款软件的设置…");
+            try
+            {
+                var assessment = await Task.Run(() => _scanner.InspectSettings(id, token), token);
+                token.ThrowIfCancellationRequested();
+                if (_closed) return;
+                if (assessment.Associations.Count == 0)
+                {
+                    SetStatus("此规则需要安装目录，请先手动添加目录或扫描本机。");
+                    return;
+                }
+                AddAssessment(assessment, "仅按选择的软件规则查找，未扫描安装清单。");
+                SetStatus(assessment.Associations.Any(item => item.Availability == Availability.Present)
+                    ? "已找到设置。核对位置后勾选软件，或直接选择要保存的项目。"
+                    : "常用位置没有可用资料。可通过右侧的文件夹或文件按钮手动补充。");
+            }
+            catch (OperationCanceledException) { SetStatus("查找已取消。"); }
+            finally { EndOperation(); }
         }
-        catch (Exception exception) { SetStatus($"无法打开规则列表：{exception.Message}", true); }
+        catch (Exception exception) { SetStatus($"无法查找软件设置：{exception.Message}", true); }
     }
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -320,7 +348,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _apps.Clear();
         foreach (var assessment in snapshot.Applications)
         {
-            var item = new AppItem(assessment, includeAll: !snapshot.IsDemo);
+            var item = new AppItem(assessment);
             item.SelectionChanged += OnAppSelectionChanged;
             _apps.Add(item);
         }
@@ -405,7 +433,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             token.ThrowIfCancellationRequested();
             if (_closed) return;
             LoadSnapshot(snapshot);
-            SetStatus($"扫描完成，发现 {snapshot.Applications.Count} 条软件安装记录。勾选软件后，可在右侧调整内容。" +
+            SetStatus("先选择软件，再核对资料。安装目录需按授权单独勾选。" +
                       (snapshot.Warnings.Count > 0 ? $" 有 {snapshot.Warnings.Count} 条扫描提示，见下方范围说明。" : ""));
         }
         catch (OperationCanceledException) { SetStatus("扫描已取消，保留上一次结果。"); }
@@ -449,24 +477,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }, token);
             token.ThrowIfCancellationRequested();
             if (_closed) return;
-            // A real folder must never silently join a demonstration snapshot.
-            if (IsDemo || _apps.Count == 0)
-                LoadSnapshot(new ScanSnapshot { Scope = "仅手动添加的软件目录；尚未扫描本机安装记录。" });
-            var item = new AppItem(assessment, includeAll: true) { IsSelected = true };
-            item.SelectionChanged += OnAppSelectionChanged;
-            _apps.Add(item);
-            _snapshot = _snapshot with { Applications = [.. _snapshot.Applications, assessment] };
-            SearchText = "";
-            SupportFilter = 0;
-            AppsView.Refresh();
-            SelectedApp = item;
-            RaiseListState();
-            AppList.ScrollIntoView(item);
-            SetStatus("已添加软件目录。请确认关联内容；目录位置本身不能证明软件可直接迁移。");
+            AddAssessment(assessment, "仅手动添加的软件目录，未扫描本机。", select: true);
+            SetStatus("已添加程序目录。请核对其中的内容和迁移授权，另行选择外部资料。");
         }
         catch (OperationCanceledException) { SetStatus("添加已取消。"); }
         catch (Exception exception) { SetStatus($"无法添加目录：{exception.Message}", true); }
         finally { EndOperation(); }
+    }
+
+    private void Reveal(AppItem item)
+    {
+        SelectedOnly = false;
+        SearchText = "";
+        SupportFilter = 0;
+        AppsView.Refresh();
+        SelectedApp = item;
+        RaiseListState();
+        AppList.ScrollIntoView(item);
+    }
+
+    private void AddAssessment(AppAssessment assessment, string initialScope, bool select = false)
+    {
+        if (IsDemo || _apps.Count == 0)
+            LoadSnapshot(new ScanSnapshot { Scope = initialScope });
+        var item = new AppItem(assessment) { IsSelected = select };
+        item.SelectionChanged += OnAppSelectionChanged;
+        _apps.Add(item);
+        _snapshot = _snapshot with { Applications = [.. _snapshot.Applications, assessment] };
+        Reveal(item);
     }
 
     private async void Estimate_Click(object sender, RoutedEventArgs e)
@@ -593,7 +631,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     };
                 }).ToList()
             };
-            var includeAll = !_apps.Any(app => app.IsSelected && app.HasExcludedLocations);
+            var includeAll = _apps.Where(app => app.IsSelected).All(app => app.HasFullProgramSelection);
             new BackupWindow(selectedPlan, fullKnownPlan, includeAll) { Owner = this }.ShowDialog();
         }
         catch (Exception exception) { SetStatus($"无法创建备份：{exception.Message}", true); }
@@ -645,20 +683,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!CanInteract || SelectedApp is null) return;
         SelectedApp.IsSelected = true;
         foreach (var item in SelectedApp.Associations) item.IsSelected = item.CanSelect;
-        SetStatus("已选择此软件当前可访问的全部关联。请补充工程、素材与自定义数据目录，核对无法访问的项目。");
+        SetStatus("已全选可用位置。请检查程序授权、账号设置及私人资料。");
     }
 
     private void SuggestedContents_Click(object sender, RoutedEventArgs e)
     {
         if (!CanInteract || SelectedApp is not { } app) return;
-        if (!app.Associations.Any(item => item.CanSelect && item.Association.Suggested))
+        if (!app.Associations.Any(item => item.CanSelect && item.IsRecommended))
         {
             SetStatus("这款软件没有可用的建议位置，请手动核对需要保存的内容。");
             return;
         }
-        foreach (var item in app.Associations) item.IsSelected = item.CanSelect && item.Association.Suggested;
+        foreach (var item in app.Associations) item.IsSelected = item.CanSelect && item.IsRecommended;
         app.IsSelected = true;
-        SetStatus("已按位置规则勾选。需要保留程序本体时，请核对安装目录是否已勾选。");
+        SetStatus("已按建议勾选资料。程序目录和其他位置可按授权单独勾选。");
     }
 
     private void AddDataFolder_Click(object sender, RoutedEventArgs e) => AddAssociation(folder: true);

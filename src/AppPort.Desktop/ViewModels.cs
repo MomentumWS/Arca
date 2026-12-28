@@ -31,11 +31,15 @@ public sealed class AssociationItem : ObservableObject
     public AssociationItem(Association association, bool includeAll = false)
     {
         Association = association;
-        _isSelected = (includeAll || association.Suggested) && CanSelect;
+        _isSelected = CanSelect && (includeAll || IsRecommended);
     }
 
     public Association Association { get; }
     public string Label => Association.Label;
+    public bool ShowStatusLabel => !CanSelect || Association.EvidenceKind == EvidenceKind.NameCandidate;
+    public bool IsRecommended => Association.EvidenceKind == EvidenceKind.UserAdded ||
+        (Association.Suggested && Association.EvidenceKind == EvidenceKind.DocumentedRule &&
+         Association.Kind != AssociationKind.Registry && !Association.PortablePath.StartsWith("{InstallDir}", StringComparison.OrdinalIgnoreCase));
     public string CheckLabel => $"将 {Label} 纳入备份范围";
     public string Path => Association.Path;
     public bool CanSelect => Association.Availability == Availability.Present;
@@ -65,7 +69,6 @@ public sealed class AssociationItem : ObservableObject
     };
     private bool NeedsReview => Association.Availability is Availability.Inaccessible or Availability.Skipped ||
         CanSelect && Association.EvidenceKind == EvidenceKind.NameCandidate;
-    public string StatusBackground => NeedsReview ? "#FFF3DC" : CanSelect ? "#ECF2FF" : "#F0F3F8";
     public string StatusForeground => NeedsReview ? "#875415" : CanSelect ? "#2C52AD" : "#596983";
     public bool HasRule => !string.IsNullOrWhiteSpace(Association.RuleId);
     public string RuleSummary => $"规则：{Association.RuleId} / {Association.RuleVersion}" +
@@ -107,24 +110,41 @@ public sealed class AppItem : ObservableObject
     public string Subtitle => string.Join(" · ", new[] { Assessment.App.Version, Assessment.App.Publisher }
         .Where(value => !string.IsNullOrWhiteSpace(value))) is { Length: > 0 } subtitle ? subtitle : "版本或发布者未提供";
     public string SourceDetails => Assessment.App.Source;
-    public string DetailSubtitle => $"{Subtitle} · " +
+    public string DetailSubtitle => Assessment.App.Source == "从规则查找设置" ? "从规则查找 · 仅设置与资料" : $"{Subtitle} · " +
         (Assessment.App.Source.StartsWith("HKCU", StringComparison.Ordinal) ? "当前用户安装" :
             Assessment.App.Source.StartsWith("HKLM", StringComparison.Ordinal) ? "本机安装" : "手动或示例记录") +
         (string.IsNullOrWhiteSpace(Assessment.App.RegistryView) ? "" : $" · {Assessment.App.RegistryView}");
+    public bool HasInstallPath => !string.IsNullOrWhiteSpace(Assessment.App.InstallLocation);
     public string InstallLocation => string.IsNullOrWhiteSpace(Assessment.App.InstallLocation)
         ? "安装目录未提供" : $"安装位置：{Assessment.App.InstallLocation}";
     public string Strategy => Assessment.Strategy;
     public List<string> Notes => Assessment.Notes;
     public bool HasNoAssociations => Associations.Count == 0;
+    public bool HasMissing => HasAvailable && Associations.Any(item => item.Association.Availability == Availability.Missing);
+    public IEnumerable<AssociationItem> VisibleAssociations => ShowMissing || !HasAvailable
+        ? Associations : Associations.Where(item => item.Association.Availability != Availability.Missing);
+    public bool HasAvailable => Associations.Any(item => item.CanSelect);
+    private bool _showMissing;
+    public bool ShowMissing
+    {
+        get => _showMissing;
+        set
+        {
+            if (Set(ref _showMissing, value)) Raise(nameof(VisibleAssociations));
+        }
+    }
+    public string MissingLabel => $"显示未找到的位置（{Associations.Count(item => item.Association.Availability == Availability.Missing)}）";
     public bool HasExcludedLocations => Associations.Any(location => location.CanSelect && !location.IsSelected);
+    public bool HasFullProgramSelection =>
+        !HasExcludedLocations && Associations.All(item => item.Association.Availability is Availability.Present or Availability.Missing) &&
+        Associations.Any(item => item.IsSelected && item.Association.Kind == AssociationKind.Directory &&
+            item.Path.Equals(Assessment.App.InstallLocation, StringComparison.OrdinalIgnoreCase));
     public int SelectedLocationCount => Associations.Count(location => location.IsSelected);
     public int AttentionCount => Associations.Count(location =>
         location.Association.Availability is Availability.Inaccessible or Availability.Skipped ||
         location.CanSelect && location.Association.EvidenceKind == EvidenceKind.NameCandidate);
     public string AssociationSummary => $"已勾选 {SelectedLocationCount} / {Associations.Count} 个位置";
-    public string ListSummary => AttentionCount > 0
-        ? $"{SelectedLocationCount} 个位置已勾选 · {AttentionCount} 个待核对"
-        : $"{SelectedLocationCount} 个位置已勾选";
+    public string ListSummary => SelectedLocationCount == 0 ? "请选择要保存的位置" : $"已选 {SelectedLocationCount} 个位置";
     public string ScopeSummary
     {
         get
@@ -191,6 +211,9 @@ public sealed class AppItem : ObservableObject
         item.PropertyChanged += LocationChanged;
         Associations.Add(item);
         Raise(nameof(HasNoAssociations));
+        Raise(nameof(HasAvailable));
+        Raise(nameof(HasMissing));
+        Raise(nameof(VisibleAssociations));
         NotifyScopeChanged();
     }
 }
