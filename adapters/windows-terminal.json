@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "microsoft.terminal",
+  "displayName": "Windows Terminal",
+  "version": "1.0.0",
+  "namePattern": "^(?:Microsoft )?Windows Terminal(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^Microsoft(?: Corporation)?$",
+  "validation": "discovery-only",
+  "strategy": "按安装方式选择终端设置，核对其中的命令与路径。",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/terminal/faq"
+  ],
+  "notes": [
+    "安装清单缺少商店应用时可直接通过规则查找。仅处理稳定版或非打包版，字体、背景图、WSL 发行版需另行准备。"
+  ],
+  "locations": [
+    {
+      "label": "商店稳定版设置",
+      "path": "{LocalAppData}\\Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json",
+      "kind": "File",
+      "category": "终端配置",
+      "suggested": false
+    },
+    {
+      "label": "非打包版设置",
+      "path": "{LocalAppData}\\Microsoft\\Windows Terminal\\settings.json",
+      "kind": "File",
+      "category": "终端配置",
+      "suggested": false
+    }
+  ]
+}

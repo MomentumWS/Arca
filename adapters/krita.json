@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "kde.krita",
+  "displayName": "Krita",
+  "version": "1.0.0",
+  "namePattern": "^Krita(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:KDE(?: e\\.V\\.)?|Krita Foundation|Stichting Krita Foundation)$",
+  "validation": "discovery-only",
+  "strategy": "保存个人设置与自制笔刷预设。",
+  "sources": [
+    "https://docs.krita.org/en/KritaFAQ.html",
+    "https://docs.krita.org/en/reference_manual/resource_management.html",
+    "https://docs.krita.org/en/reference_manual/resource_management/paintoppresets.html"
+  ],
+  "notes": [
+    "手动补充原画和用到的笔尖、纹理等依赖。第三方笔刷请按其许可迁移。"
+  ],
+  "locations": [
+    {
+      "label": "用户设置",
+      "path": "{LocalAppData}\\kritarc",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true
+    },
+    {
+      "label": "笔刷预设",
+      "path": "{RoamingAppData}\\krita\\paintoppresets",
+      "kind": "Directory",
+      "category": "笔刷",
+      "suggested": true
+    }
+  ]
+}

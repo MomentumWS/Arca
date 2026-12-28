@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "jetbrains.rubymine",
+  "displayName": "RubyMine",
+  "version": "1.0.0",
+  "namePattern": "^RubyMine(?: [0-9]{4}\\.[0-9]+(?:\\.[0-9]+){0,2})?(?: \\(x64\\))?$",
+  "publisherPattern": "^JetBrains(?: s\\.r\\.o\\.)?$",
+  "validation": "discovery-only",
+  "strategy": "关闭 IDE 后，按版本选择快捷键、配色和代码风格。",
+  "sources": [
+    "https://www.jetbrains.com/help/ruby/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+  ],
+  "notes": [
+    "Ruby 环境、依赖和项目由原项目的配置重建。",
+    "仅匹配标准的版本目录。修改过 idea.config.path 时请手动添加。账号、插件与授权请在目标电脑上重新配置。"
+  ],
+  "locations": [
+    {
+      "label": "快捷键",
+      "path": "{RoamingAppData}\\JetBrains",
+      "kind": "Directory",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^RubyMine[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$",
+      "childRelativePath": "keymaps"
+    },
+    {
+      "label": "编辑器配色",
+      "path": "{RoamingAppData}\\JetBrains",
+      "kind": "Directory",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^RubyMine[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$",
+      "childRelativePath": "colors"
+    },
+    {
+      "label": "代码风格",
+      "path": "{RoamingAppData}\\JetBrains",
+      "kind": "Directory",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^RubyMine[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$",
+      "childRelativePath": "codestyles"
+    }
+  ]
+}

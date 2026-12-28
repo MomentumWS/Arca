@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "blender.foundation",
+  "displayName": "Blender",
+  "version": "1.0.0",
+  "namePattern": "^Blender(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^Blender Foundation$",
+  "validation": "discovery-only",
+  "strategy": "选择原版本的偏好和启动场景。",
+  "sources": [
+    "https://docs.blender.org/manual/en/latest/advanced/blender_directory_layout.html"
+  ],
+  "notes": [
+    "只匹配常规安装的数字版本目录。启动场景可能引用外部模型或脚本，请只打开可信文件。",
+    "工程、贴图、资产库和扩展需要单独保存。"
+  ],
+  "locations": [
+    {
+      "label": "用户偏好",
+      "path": "{RoamingAppData}\\Blender Foundation\\Blender",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true,
+      "childNamePattern": "^[0-9]+\\.[0-9]+$",
+      "childRelativePath": "config\\userpref.blend"
+    },
+    {
+      "label": "启动场景",
+      "path": "{RoamingAppData}\\Blender Foundation\\Blender",
+      "kind": "File",
+      "category": "启动场景",
+      "suggested": false,
+      "childNamePattern": "^[0-9]+\\.[0-9]+$",
+      "childRelativePath": "config\\startup.blend"
+    }
+  ]
+}

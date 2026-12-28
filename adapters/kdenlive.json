@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "kde.kdenlive",
+  "displayName": "Kdenlive",
+  "version": "1.0.0",
+  "namePattern": "^Kdenlive(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:KDE(?: e\\.V\\.)?|Kdenlive Team|Kdenlive)$",
+  "validation": "discovery-only",
+  "strategy": "选择剪辑偏好和个人工作区。",
+  "sources": [
+    "https://docs.kdenlive.org/en/getting_started/configure_kdenlive/configuration_info.html"
+  ],
+  "notes": [
+    "代理、缓存和媒体目录不在本规则中。请使用原软件的归档项目功能收集外部素材。"
+  ],
+  "locations": [
+    {
+      "label": "剪辑偏好",
+      "path": "{LocalAppData}\\kdenliverc",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true
+    },
+    {
+      "label": "工作区布局",
+      "path": "{LocalAppData}\\kdenlive\\layouts",
+      "kind": "Directory",
+      "category": "布局",
+      "suggested": true
+    }
+  ]
+}

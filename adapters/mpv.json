@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "mpv.player",
+  "displayName": "mpv",
+  "version": "1.0.0",
+  "namePattern": "^mpv(?: media player)?(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:mpv|mpv developers|mpv project|The mpv developers)$",
+  "validation": "discovery-only",
+  "strategy": "核对播放和按键配置后再选择。",
+  "sources": [
+    "https://mpv.io/manual/stable/"
+  ],
+  "notes": [
+    "配置可引用外部命令、脚本和本机路径。仅恢复自己编写或已审阅的配置。使用 portable_config 时需手动指定。"
+  ],
+  "locations": [
+    {
+      "label": "播放设置",
+      "path": "{RoamingAppData}\\mpv\\mpv.conf",
+      "kind": "File",
+      "category": "播放配置",
+      "suggested": false
+    },
+    {
+      "label": "按键配置",
+      "path": "{RoamingAppData}\\mpv\\input.conf",
+      "kind": "File",
+      "category": "快捷键",
+      "suggested": false
+    }
+  ]
+}

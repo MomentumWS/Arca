@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "gimp.3",
+  "displayName": "GIMP 3",
+  "version": "1.0.0",
+  "namePattern": "^GIMP 3(?:\\.[0-9]+){0,3}(?: \\(64-bit\\))?$",
+  "publisherPattern": "^(?:The )?GIMP (?:Team|Development Team)$",
+  "validation": "discovery-only",
+  "strategy": "按需选择个人绘画资源。",
+  "sources": [
+    "https://docs.gimp.org/3.0/en/gimp-fire-up.html",
+    "https://docs.gimp.org/3.0/en/gimp-prefs-folders-data.html"
+  ],
+  "notes": [
+    "仅检查常规安装的 3.0 个人资源目录。请分别核对自定义资源路径、字体和 XCF 文件。"
+  ],
+  "locations": [
+    {
+      "label": "画笔",
+      "path": "{RoamingAppData}\\GIMP\\3.0\\brushes",
+      "kind": "Directory",
+      "category": "绘画资源",
+      "suggested": true
+    },
+    {
+      "label": "渐变",
+      "path": "{RoamingAppData}\\GIMP\\3.0\\gradients",
+      "kind": "Directory",
+      "category": "绘画资源",
+      "suggested": true
+    },
+    {
+      "label": "色板",
+      "path": "{RoamingAppData}\\GIMP\\3.0\\palettes",
+      "kind": "Directory",
+      "category": "绘画资源",
+      "suggested": true
+    },
+    {
+      "label": "图案",
+      "path": "{RoamingAppData}\\GIMP\\3.0\\patterns",
+      "kind": "Directory",
+      "category": "绘画资源",
+      "suggested": true
+    }
+  ]
+}

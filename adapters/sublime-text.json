@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "sublimehq.text",
+  "displayName": "Sublime Text",
+  "version": "1.0.0",
+  "namePattern": "^Sublime Text(?: (?:3|4))?(?: \\((?:Build [0-9]+|x64)\\))?$",
+  "publisherPattern": "^Sublime HQ Pty(?:\\.?) Ltd\\.?$",
+  "validation": "discovery-only",
+  "strategy": "按安装版本选择偏好与按键映射。",
+  "sources": [
+    "https://www.sublimetext.com/docs/revert.html",
+    "https://www.sublimetext.com/docs/settings.html",
+    "https://www.sublimetext.com/docs/key_bindings.html"
+  ],
+  "notes": [
+    "插件和会话目录可能包含个人内容。仅匹配常规安装的用户偏好与快捷键。"
+  ],
+  "locations": [
+    {
+      "label": "偏好 · 4",
+      "path": "{RoamingAppData}\\Sublime Text\\Packages\\User\\Preferences.sublime-settings",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true
+    },
+    {
+      "label": "通用快捷键 · 4",
+      "path": "{RoamingAppData}\\Sublime Text\\Packages\\User\\Default.sublime-keymap",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true
+    },
+    {
+      "label": "Windows 快捷键 · 4",
+      "path": "{RoamingAppData}\\Sublime Text\\Packages\\User\\Default (Windows).sublime-keymap",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true
+    },
+    {
+      "label": "偏好 · 3",
+      "path": "{RoamingAppData}\\Sublime Text 3\\Packages\\User\\Preferences.sublime-settings",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true
+    },
+    {
+      "label": "通用快捷键 · 3",
+      "path": "{RoamingAppData}\\Sublime Text 3\\Packages\\User\\Default.sublime-keymap",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true
+    },
+    {
+      "label": "Windows 快捷键 · 3",
+      "path": "{RoamingAppData}\\Sublime Text 3\\Packages\\User\\Default (Windows).sublime-keymap",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true
+    }
+  ]
+}

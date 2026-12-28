@@ -2,18 +2,46 @@
   "schemaVersion": 1,
   "id": "jetbrains.intellij-idea",
   "displayName": "IntelliJ IDEA",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "namePattern": "^IntelliJ IDEA(?: (?:Community Edition|Ultimate Edition|Community|Ultimate))?(?: [0-9]{4}\\.[0-9]+(?:\\.[0-9]+)*)?(?: \\(x64\\))?$",
   "publisherPattern": "^JetBrains(?: s\\.r\\.o\\.)?$",
   "strategy": "计划：重新安装兼容版本 IntelliJ IDEA，再恢复选定的配置或使用 IDE 导入功能",
   "validation": "discovery-only",
-  "sources": ["https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"],
+  "sources": [
+    "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
+  ],
   "notes": [
     "默认配置目录按产品和版本保存；会显示匹配的 IntelliJIdea 与 IdeaIC 目录，但不能判断是否仍在使用，恢复前应选择对应版本。",
-    "配置目录可能含插件、账号信息、个人路径及 scratch 内容，默认不选择。idea.config.path 自定义位置需手动补充。",
+    "只定位快捷键、配色和代码风格。插件与账号请通过官方渠道配置。自定义 idea.config.path 需手动补充。",
     "本规则不包含 Local 下的系统缓存、日志、项目仓库、JDK 和其他开发依赖；复制配置前应关闭 IDE，插件需检查版本兼容性。"
   ],
   "locations": [
-    { "label": "按版本保存的 IDE 配置（含插件，需审阅）", "path": "{RoamingAppData}\\JetBrains", "childNamePattern": "^(?:IntelliJIdea|IdeaIC)[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$", "kind": "Directory", "category": "IDE 配置与插件", "suggested": false }
+    {
+      "label": "快捷键",
+      "path": "{RoamingAppData}\\JetBrains",
+      "kind": "Directory",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^(?:IntelliJIdea|IdeaIC)[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$",
+      "childRelativePath": "keymaps"
+    },
+    {
+      "label": "编辑器配色",
+      "path": "{RoamingAppData}\\JetBrains",
+      "kind": "Directory",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^(?:IntelliJIdea|IdeaIC)[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$",
+      "childRelativePath": "colors"
+    },
+    {
+      "label": "代码风格",
+      "path": "{RoamingAppData}\\JetBrains",
+      "kind": "Directory",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^(?:IntelliJIdea|IdeaIC)[0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?$",
+      "childRelativePath": "codestyles"
+    }
   ]
 }

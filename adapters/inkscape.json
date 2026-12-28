@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "inkscape.project",
+  "displayName": "Inkscape",
+  "version": "1.0.0",
+  "namePattern": "^Inkscape(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:Inkscape|The Inkscape Project|Inkscape Project|Inkscape developers)$",
+  "validation": "discovery-only",
+  "strategy": "恢复用户偏好后，核对工具和显示设置。",
+  "sources": [
+    "https://wiki.inkscape.org/wiki/HandlingPreferences"
+  ],
+  "notes": [
+    "项目 SVG、链接的图像、字体和扩展请单独准备。"
+  ],
+  "locations": [
+    {
+      "label": "编辑器偏好",
+      "path": "{RoamingAppData}\\inkscape\\preferences.xml",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "darktable.project",
+  "displayName": "darktable",
+  "version": "1.0.0",
+  "namePattern": "^darktable(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:darktable|the darktable project|the darktable team|darktable developers|the darktable developers)$",
+  "validation": "discovery-only",
+  "strategy": "选择个人风格与界面偏好。",
+  "sources": [
+    "https://docs.darktable.org/usermanual/development/en/preferences-settings/config-directory/"
+  ],
+  "notes": [
+    "照片、XMP 边车文件、图库和预设数据库请在软件关闭后另行备份。自定义配置目录需手动指定。"
+  ],
+  "locations": [
+    {
+      "label": "用户偏好",
+      "path": "{LocalAppData}\\darktable\\darktablerc",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true
+    },
+    {
+      "label": "自建风格",
+      "path": "{LocalAppData}\\darktable\\styles",
+      "kind": "Directory",
+      "category": "风格",
+      "suggested": true
+    }
+  ]
+}

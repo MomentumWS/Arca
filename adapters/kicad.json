@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "kicad.eda",
+  "displayName": "KiCad",
+  "version": "1.0.0",
+  "namePattern": "^KiCad(?: [0-9]+(?:\\.[0-9]+){0,3})?(?: (?:\\((?:x64|64-bit)\\)|64-bit))?$",
+  "publisherPattern": "^(?:KiCad(?: Developers| Team)?|The KiCad Team|KiCad Development Team|KiCad Project)$",
+  "validation": "discovery-only",
+  "strategy": "按 KiCad 版本选择快捷键和通用设置。",
+  "sources": [
+    "https://docs.kicad.org/9.0/en/kicad/kicad.html",
+    "https://docs.kicad.org/10.0/en/eeschema/eeschema.html",
+    "https://docs.kicad.org/doxygen/classSETTINGS__MANAGER.html"
+  ],
+  "notes": [
+    "自定义路径变量可能依赖原磁盘。原理图、PCB 工程、符号库、封装库和 3D 模型需另外保存。"
+  ],
+  "locations": [
+    {
+      "label": "自定义快捷键",
+      "path": "{RoamingAppData}\\kicad",
+      "kind": "File",
+      "category": "编辑器偏好",
+      "suggested": true,
+      "childNamePattern": "^(?:[6-9]|10)\\.0$",
+      "childRelativePath": "user.hotkeys"
+    },
+    {
+      "label": "通用设置",
+      "path": "{RoamingAppData}\\kicad",
+      "kind": "File",
+      "category": "路径与偏好",
+      "suggested": false,
+      "childNamePattern": "^(?:[6-9]|10)\\.0$",
+      "childRelativePath": "kicad_common.json"
+    }
+  ]
+}

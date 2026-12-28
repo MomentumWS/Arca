@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "tdf.libreoffice",
+  "displayName": "LibreOffice",
+  "version": "1.0.0",
+  "namePattern": "^LibreOffice(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^The Document Foundation$",
+  "validation": "discovery-only",
+  "strategy": "恢复个人文档模板。",
+  "sources": [
+    "https://books.libreoffice.org/en/DG76/DG7611-AdvancedDrawTechniques.html"
+  ],
+  "notes": [
+    "请另外备份文档，确认自定义模板的来源与宏安全设置。此规则仅使用标准用户目录。"
+  ],
+  "locations": [
+    {
+      "label": "用户模板",
+      "path": "{RoamingAppData}\\LibreOffice\\4\\user\\template",
+      "kind": "Directory",
+      "category": "模板",
+      "suggested": true
+    }
+  ]
+}

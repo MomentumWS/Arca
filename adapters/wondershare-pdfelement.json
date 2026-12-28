@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "wondershare.pdfelement-9",
   "displayName": "Wondershare PDFelement 9",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "namePattern": "^(?:Wondershare\\s+)?PDFelement(?:\\s+(?:Pro|Professional))?(?:\\s*\\(\\s*Version\\s+9(?:\\.[0-9]+)*\\s*\\)|\\s+9(?:\\.[0-9]+)*(?:\\s+(?:Pro|Professional))?)$",
   "publisherPattern": "^(?:Wondershare(?:\\s+.*)?|万兴科技.*)$",
   "strategy": "安装原有 PDFelement 9 匹配版本，映射程序目录与用户配置后恢复；打印组件及授权按官方安装和登录重新建立",
@@ -13,6 +13,7 @@
     "https://support.wondershare.jp/how-tos/pdfelement/pc-change1.html"
   ],
   "notes": [
+    "先通过官方渠道安装和激活对应版本。整目录可能含账号与机器相关状态，请优先选择个人资料或软件导出文件。",
     "核对日期 2026-10-22。官方支持文档明确 PDFelement 9 使用 AppData\\Roaming\\Wondershare\\PDFelement9；规则仅匹配名称明确标为第 9 版的产品，避免与本机同时存在的其他版本状态混合。",
     "本机 PDFelement 9.0.5 的只读目录元数据包含 Roaming\\Wondershare\\PDFelement9 下的 Config、Temp、Log、DataCollection，以及 ProgramData\\Wondershare\\PDFelement9 下的 Message、PDFCreator；只确认位置与子目录名称，未读取用户配置正文或注册表值。",
     "整体保留第 9 版专属用户目录，包含配置及可能存在的自动保存或临时恢复材料，也可能包含日志与缓存；这些内容能否由目标版本识别仍需应用内核对。",
@@ -28,14 +29,14 @@
       "path": "{RoamingAppData}\\Wondershare\\PDFelement9",
       "kind": "Directory",
       "category": "应用状态与恢复材料",
-      "suggested": true
+      "suggested": false
     },
     {
       "label": "PDFelement 9 共享资源与打印组件数据",
       "path": "{ProgramData}\\Wondershare\\PDFelement9",
       "kind": "Directory",
       "category": "软件专属共享数据",
-      "suggested": true
+      "suggested": false
     },
     {
       "label": "PDFelement 9 产品注册表分支（64 位视图）",

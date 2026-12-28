@@ -16,6 +16,7 @@ public sealed class RuleCatalog
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
         Converters = { new JsonStringEnumConverter() }
     };
+    private readonly Dictionary<AdapterRule, (Regex Name, Regex? Publisher)> _matchers = [];
     public List<AdapterRule> Rules { get; } = [];
     public List<string> Warnings { get; } = [];
 
@@ -51,9 +52,10 @@ public sealed class RuleCatalog
                         l.Category is null || !Enum.IsDefined(l.Kind) ||
                         !RuleLocationResolver.IsValidChildRule(l)))
                     throw new InvalidDataException("规则版本或字段不合法");
-                _ = MakeRegex(rule.NamePattern);
-                if (rule.PublisherPattern.Length > 0) _ = MakeRegex(rule.PublisherPattern);
+                var name = MakeRegex(rule.NamePattern);
+                var publisher = rule.PublisherPattern.Length > 0 ? MakeRegex(rule.PublisherPattern) : null;
                 if (Rules.Any(r => r.Id == rule.Id)) throw new InvalidDataException("规则 ID 重复");
+                _matchers.Add(rule, (name, publisher));
                 Rules.Add(rule);
             }
             catch (Exception ex) when (ex is JsonException or IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
@@ -68,8 +70,12 @@ public sealed class RuleCatalog
             bool matches;
             try
             {
-                matches = MakeRegex(rule.NamePattern).IsMatch(app.Name) &&
-                    (rule.PublisherPattern.Length == 0 || MakeRegex(rule.PublisherPattern).IsMatch(app.Publisher));
+                if (!_matchers.TryGetValue(rule, out var matcher))
+                {
+                    matcher = (MakeRegex(rule.NamePattern), rule.PublisherPattern.Length > 0 ? MakeRegex(rule.PublisherPattern) : null);
+                    _matchers.Add(rule, matcher);
+                }
+                matches = matcher.Name.IsMatch(app.Name) && (matcher.Publisher?.IsMatch(app.Publisher) ?? true);
             }
             catch (RegexMatchTimeoutException) { matches = false; }
             if (matches) yield return rule;

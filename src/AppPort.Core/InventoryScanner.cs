@@ -49,12 +49,28 @@ public sealed class InventoryScanner
         return Assess(app, null, null, CancellationToken.None);
     }
 
+    // A rule can locate a user's settings even after the product has been uninstalled.
+    // Never infer a program directory or a publisher from a manually selected rule.
+    public AppAssessment InspectSettings(string ruleId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var rule = _catalog.Rules.SingleOrDefault(item => item.Id == ruleId)
+            ?? throw new ArgumentException("请选择已载入的软件规则。", nameof(ruleId));
+        var app = new InstalledApp
+        {
+            Id = InstalledAppsReader.StableId("settings|" + rule.Id),
+            Name = rule.DisplayName.Length == 0 ? rule.Id : rule.DisplayName,
+            Source = "从规则查找设置"
+        };
+        return Assess(app, null, null, cancellationToken, rule);
+    }
+
     private AppAssessment Assess(InstalledApp app, CandidateFinder? folders, RegistryCandidates? registry,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, AdapterRule? chosenRule = null)
     {
         var associations = new List<Association>();
         var notes = new List<string>();
-        var matched = _catalog.Match(app).ToList();
+        List<AdapterRule> matched = chosenRule is null ? _catalog.Match(app).ToList() : [chosenRule];
         if (!string.IsNullOrWhiteSpace(app.InstallLocation))
         {
             var probe = FileProbe.Inspect(app.InstallLocation, true);
@@ -74,17 +90,23 @@ public sealed class InventoryScanner
         foreach (var rule in matched)
         {
             notes.AddRange(rule.Notes);
-            notes.Add($"规则 {rule.Id}@{rule.Version} 只用于位置发现，尚未验证版本兼容性或恢复流程。");
             foreach (var location in rule.Locations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (chosenRule is not null && location.Path.StartsWith("{InstallDir}", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 associations.AddRange(new RuleLocationResolver(_paths).Resolve(app, rule, location, cancellationToken));
             }
         }
-        if (folders is not null) associations.AddRange(folders.Find(app, cancellationToken));
-        if (registry is not null) associations.AddRange(registry.Find(app));
-        if (matched.Count == 0) notes.Add("尚无专用位置规则。候选项仅根据名称发现，可能遗漏或误判，请逐项确认。");
-        notes.Add("当前阶段仅检查位置和元数据，未读取配置正文、密码或注册表值，也未发现配置内部引用的工程路径。");
+        // A guessed parent directory could silently include the private contents a rule deliberately omits.
+        if (matched.Count == 0)
+        {
+            if (folders is not null) associations.AddRange(folders.Find(app, cancellationToken));
+            if (registry is not null) associations.AddRange(registry.Find(app));
+            notes.Add("同名位置可能属于其他软件，请逐项核对。");
+        }
+        if (chosenRule is not null) notes.Add("这里只查找已保存的设置和资料。程序本体请通过官方渠道安装。");
+        notes.Add("项目文件、素材和自定义路径需要另行添加。");
         return new AppAssessment
         {
             App = app, RuleIds = matched.Select(r => $"{r.Id}@{r.Version}").ToList(),

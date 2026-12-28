@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "dotpdn.paint-net",
+  "displayName": "paint.net",
+  "version": "1.0.0",
+  "namePattern": "^paint\\.net(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:dotPDN LLC|dotPDN LLC, Rick Brewster|Rick Brewster)$",
+  "validation": "discovery-only",
+  "strategy": "选择个人色板所在的文档目录。",
+  "sources": [
+    "https://www.getpaint.net/doc/latest/WorkingWithPalettes.html"
+  ],
+  "notes": [
+    "按桌面版与商店版的默认色板文件夹分别查找。请另存 .pdn 工程。"
+  ],
+  "locations": [
+    {
+      "label": "桌面版色板",
+      "path": "{Documents}\\paint.net User Files\\Palettes",
+      "kind": "Directory",
+      "category": "色板",
+      "suggested": true
+    },
+    {
+      "label": "商店版色板",
+      "path": "{Documents}\\paint.net App Files\\Palettes",
+      "kind": "Directory",
+      "category": "色板",
+      "suggested": true
+    }
+  ]
+}

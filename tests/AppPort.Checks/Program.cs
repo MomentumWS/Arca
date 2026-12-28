@@ -321,7 +321,35 @@ checks.Run("Rules: all shipped software identities match only intended component
         ("valve.steam", "Steam", "Valve Corporation"),
         ("notepadplusplus", "Notepad++ (64-bit x64)", "Notepad++ Team"),
         ("microsoft.vscode", "Microsoft Visual Studio Code (User)", "Microsoft Corporation"),
-        ("wondershare.pdfelement-9", "Wondershare PDFelement (Version 9.0.5)", "Wondershare")
+        ("wondershare.pdfelement-9", "Wondershare PDFelement (Version 9.0.5)", "Wondershare"),
+        ("jetbrains.pycharm", "PyCharm 2025.3", "JetBrains s.r.o."),
+        ("jetbrains.webstorm", "WebStorm 2025.3.2", "JetBrains s.r.o."),
+        ("jetbrains.phpstorm", "PhpStorm 2025.2", "JetBrains s.r.o."),
+        ("jetbrains.goland", "GoLand 2025.2.3", "JetBrains s.r.o."),
+        ("jetbrains.clion", "CLion 2025.3", "JetBrains s.r.o."),
+        ("jetbrains.datagrip", "DataGrip 2025.2", "JetBrains s.r.o."),
+        ("jetbrains.rubymine", "RubyMine 2025.3.1", "JetBrains s.r.o."),
+        ("jetbrains.rider", "JetBrains Rider 2025.2.1", "JetBrains s.r.o."),
+        ("jetbrains.dataspell", "DataSpell 2025.3", "JetBrains s.r.o."),
+        ("blender.foundation", "Blender 4.5", "Blender Foundation"),
+        ("kde.krita", "Krita (x64)", "Krita Foundation"),
+        ("inkscape.project", "Inkscape 1.4.2", "Inkscape"),
+        ("gimp.3", "GIMP 3.0.2", "The GIMP Team"),
+        ("darktable.project", "darktable 5.2.1", "the darktable project"),
+        ("kicad.eda", "KiCad 9.0", "KiCad"),
+        ("dotpdn.paint-net", "paint.net 5.1.5", "dotPDN LLC"),
+        ("audacity.team", "Audacity 3.7.2", "Audacity Team"),
+        ("kde.kdenlive", "Kdenlive 25.08.2", "KDE e.V."),
+        ("musescore.studio4", "MuseScore Studio 4.5.2", "MuseScore BVBA"),
+        ("mpv.player", "mpv 0.39.0", "mpv developers"),
+        ("posit.rstudio", "RStudio 2025.09.1+401", "Posit Software, PBC"),
+        ("sublimehq.text", "Sublime Text (Build 4200)", "Sublime HQ Pty Ltd"),
+        ("neovim.nvim", "Neovim 0.11.1", "Neovim"),
+        ("microsoft.terminal", "Windows Terminal", "Microsoft Corporation"),
+        ("microsoft.powertoys", "PowerToys (x64)", "Microsoft Corporation"),
+        ("tdf.libreoffice", "LibreOffice 25.2.1.2", "The Document Foundation"),
+        ("sumatra.pdf", "SumatraPDF 3.6.1", "Krzysztof Kowalczyk"),
+        ("wube.factorio", "Factorio", "Wube Software LTD.")
     };
     Check.Equal(examples.Length, catalog.Rules.Count);
     foreach (var sample in examples)
@@ -332,11 +360,73 @@ checks.Run("Rules: all shipped software identities match only intended component
         Check.Equal(sample.Id, matched[0].Id, $"Wrong rule for {sample.Name}");
         Check.Equal(0, catalog.Match(app with { Name = sample.Name + " Helper Component" }).Count(), sample.Name + " matched a helper component");
         Check.True(matched[0].DisplayName.Length > 0);
+        if (matched[0].PublisherPattern.Length > 0)
+            Check.Equal(0, catalog.Match(app with { Publisher = "Unrelated Publisher" }).Count(), sample.Name + " matched another publisher");
     }
     foreach (var name in new[] { "Microsoft Edge WebView2 Runtime", "Visual Studio Installer", "AutoCAD LT 2024", "OBS Studio Plugin", "Google Chrome Beta", "Git Credential Manager" })
         Check.Equal(0, catalog.Match(App("negative", name) with { Publisher = "Microsoft Corporation" }).Count());
     foreach (var name in new[] { "Wondershare PDFelement 11", "Wondershare PDFelement (Version 11.0.0)", "Wondershare PDF Creator 9" })
         Check.Equal(0, catalog.Match(App("negative", name) with { Publisher = "Wondershare" }).Count());
+});
+
+checks.Run("Rules: settings discovery finds only explicit locations and isolates product versions", () =>
+{
+    var roaming = fixture.MakeDirectory("rule-scan", "Roaming");
+    var local = fixture.MakeDirectory("rule-scan", "Local");
+    var docs = fixture.MakeDirectory("rule-scan", "Documents");
+    var paths = new PathPolicy(new Dictionary<string, string>
+    {
+        ["RoamingAppData"] = roaming, ["LocalAppData"] = local, ["Documents"] = docs
+    });
+    var scanner = new InventoryScanner(paths, new RuleCatalog());
+    void Place(string root, string relative)
+    {
+        var file = Path.Combine(root, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "test data");
+    }
+    Place(roaming, @"Blender Foundation\Blender\4.3\config\userpref.blend");
+    Place(roaming, @"Blender Foundation\Blender\4.3\config\startup.blend");
+    Place(roaming, @"Blender Foundation\Blender\4.2-old\config\userpref.blend");
+    Place(local, @"Microsoft\PowerToys\FancyZones\custom-layouts.json");
+    Place(local, @"Microsoft\PowerToys\FancyZones\app-zone-history.json");
+    Place(docs, @"MuseScore4\Templates\example.txt");
+    Place(roaming, @"JetBrains\PyCharm2025.1\keymaps\key.xml");
+    Place(roaming, @"JetBrains\PyCharm2025.1\plugins\example.txt");
+    Place(roaming, @"JetBrains\GoLand2025.1\keymaps\key.xml");
+    var blender = scanner.InspectSettings("blender.foundation");
+    Check.Equal(2, blender.Associations.Count);
+    Check.Equal(1, blender.Associations.Count(item => item.Suggested));
+    Check.True(blender.Associations.All(item => item.PortablePath.StartsWith(@"{RoamingAppData}\Blender Foundation\Blender\4.3\config\")));
+    var power = scanner.InspectSettings("microsoft.powertoys");
+    Check.Equal(1, power.Associations.Count);
+    Check.True(power.Associations.Single().Path.EndsWith("custom-layouts.json"));
+    Check.Equal("", power.App.InstallLocation);
+    var template = scanner.InspectSettings("musescore.studio4").Associations.Single();
+    Check.True(template.Suggested && template.Path == Path.Combine(docs, @"MuseScore4\Templates"));
+    var pycharm = scanner.InspectSettings("jetbrains.pycharm");
+    var keys = pycharm.Associations.Single(item => item.Availability == Availability.Present);
+    Check.Equal(Path.Combine(roaming, @"JetBrains\PyCharm2025.1\keymaps"), keys.Path);
+    Check.True(pycharm.Associations.All(item => item.EvidenceKind == EvidenceKind.DocumentedRule));
+    Check.Equal(0, scanner.InspectSettings("valve.steam").Associations.Count);
+    Check.Throws<ArgumentException>(() => scanner.InspectSettings("nonexistent"));
+    Check.Throws<OperationCanceledException>(() => scanner.InspectSettings("kde.krita", new CancellationToken(true)));
+});
+
+checks.Run("Rules: defaults avoid applications, credentials and guessed parent directories", () =>
+{
+    var catalog = new RuleCatalog();
+    foreach (var rule in catalog.Rules)
+    {
+        Check.True(rule.Sources.Count > 0 && rule.Sources.All(url => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https"));
+        Check.True(rule.Locations.All(l => !l.Suggested || (l.Kind != AssociationKind.Registry &&
+            !l.Path.StartsWith("{InstallDir}", StringComparison.OrdinalIgnoreCase))), rule.Id);
+    }
+    AdapterRule Find(string id) => catalog.Rules.Single(item => item.Id == id);
+    Check.True(Find("obs.studio").Locations.All(l => !l.Path.EndsWith(@"\profiles", StringComparison.OrdinalIgnoreCase)));
+    Check.True(Find("martin-prikryl.winscp").Locations.All(l => l.Path.EndsWith(@"\Configuration\Interface")));
+    Check.True(Find("valve.steam").Locations.All(l => !l.Path.EndsWith(@"\steamapps")));
+    Check.True(Find("wondershare.pdfelement-9").Locations.All(l => !l.Suggested));
 });
 
 checks.Run("Rules: bounded profile expansion isolates multiple users and missing files", () =>

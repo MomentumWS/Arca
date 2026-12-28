@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "neovim.nvim",
+  "displayName": "Neovim",
+  "version": "1.0.0",
+  "namePattern": "^Neovim(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:Neovim|Neovim Developers|The Neovim Team|Neovim Team)$",
+  "validation": "discovery-only",
+  "strategy": "确认启动脚本的来源和内容，再选择需要的文件。",
+  "sources": [
+    "https://neovim.io/doc/user/starting/"
+  ],
+  "notes": [
+    "启动脚本可以执行命令。请审阅路径和插件依赖，只选择当前使用的 init.lua 或 init.vim。"
+  ],
+  "locations": [
+    {
+      "label": "init.lua",
+      "path": "{LocalAppData}\\nvim\\init.lua",
+      "kind": "File",
+      "category": "启动脚本",
+      "suggested": false
+    },
+    {
+      "label": "init.vim",
+      "path": "{LocalAppData}\\nvim\\init.vim",
+      "kind": "File",
+      "category": "启动脚本",
+      "suggested": false
+    }
+  ]
+}

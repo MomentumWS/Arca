@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "wube.factorio",
+  "displayName": "Factorio",
+  "version": "1.0.0",
+  "namePattern": "^Factorio(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^Wube Software(?: LTD\\.?| s\\.r\\.o\\.)?$",
+  "validation": "discovery-only",
+  "strategy": "按版本恢复个人存档，核对云同步。",
+  "sources": [
+    "https://wiki.factorio.com/Application%20directory"
+  ],
+  "notes": [
+    "仅匹配标准用户目录。自定义 write-data 路径、模组和蓝图需要另外核对。请通过官方渠道安装游戏。"
+  ],
+  "locations": [
+    {
+      "label": "个人存档",
+      "path": "{RoamingAppData}\\Factorio\\saves",
+      "kind": "Directory",
+      "category": "存档",
+      "suggested": true
+    },
+    {
+      "label": "游戏偏好",
+      "path": "{RoamingAppData}\\Factorio\\config\\config.ini",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": false
+    }
+  ]
+}

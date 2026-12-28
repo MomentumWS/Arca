@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "musescore.studio4",
+  "displayName": "MuseScore Studio 4",
+  "version": "1.0.0",
+  "namePattern": "^MuseScore(?: Studio)? 4(?:\\.[0-9]+){0,3}(?: \\(64-bit\\))?$",
+  "publisherPattern": "^(?:MuseScore(?: BVBA| BV| Limited)?|Muse Group|Muse Group Limited|MuseScore Team)$",
+  "validation": "discovery-only",
+  "strategy": "保存自己制作的制谱模板。",
+  "sources": [
+    "https://handbook.musescore.org/en_gb/customization/templates-and-styles"
+  ],
+  "notes": [
+    "文档中的 MuseScore4\\Templates 可以在软件内自定义。乐谱工程、字体和音源另行处理。"
+  ],
+  "locations": [
+    {
+      "label": "个人乐谱模板",
+      "path": "{Documents}\\MuseScore4\\Templates",
+      "kind": "Directory",
+      "category": "模板",
+      "suggested": true
+    }
+  ]
+}

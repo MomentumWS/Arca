@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "posit.rstudio",
+  "displayName": "RStudio",
+  "version": "1.0.0",
+  "namePattern": "^RStudio(?: Desktop)?(?: [0-9]{4}\\.[0-9]+(?:\\.[0-9]+)?(?:[+-][0-9]+)?)?$",
+  "publisherPattern": "^(?:Posit Software(?:,? PBC)?|RStudio(?:,? (?:PBC|Inc\\.?))?)$",
+  "validation": "discovery-only",
+  "strategy": "选择 RStudio 的设置、代码片段和自建模板。",
+  "sources": [
+    "https://docs.posit.co/ide/user/ide/guide/productivity/custom-settings.html"
+  ],
+  "notes": [
+    "请选择自己的模板。项目、数据文件、R 本体和扩展包需要单独迁移。"
+  ],
+  "locations": [
+    {
+      "label": "用户偏好",
+      "path": "{RoamingAppData}\\RStudio\\rstudio-prefs.json",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true
+    },
+    {
+      "label": "代码片段",
+      "path": "{RoamingAppData}\\RStudio\\snippets",
+      "kind": "Directory",
+      "category": "代码片段",
+      "suggested": true
+    },
+    {
+      "label": "文档模板",
+      "path": "{RoamingAppData}\\RStudio\\templates",
+      "kind": "Directory",
+      "category": "模板",
+      "suggested": true
+    }
+  ]
+}

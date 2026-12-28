@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "audacity.team",
+  "displayName": "Audacity",
+  "version": "1.0.0",
+  "namePattern": "^Audacity(?: v?[0-9]+(?:\\.[0-9]+){0,3})?(?: \\((?:x64|x86|64-bit|32-bit)\\))?$",
+  "publisherPattern": "^(?:Audacity Team|Audacity|Muse Group|Muse Group & The Audacity Team)$",
+  "validation": "discovery-only",
+  "strategy": "关闭 Audacity，选择偏好和自制宏。",
+  "sources": [
+    "https://manual.audacityteam.org/man/preferences.html",
+    "https://manual.audacityteam.org/man/macros.html"
+  ],
+  "notes": [
+    "宏可能引用本机效果或路径，先检查内容。多轨工程需要另存 .aup3 文件。"
+  ],
+  "locations": [
+    {
+      "label": "录音与界面偏好",
+      "path": "{RoamingAppData}\\audacity\\audacity.cfg",
+      "kind": "File",
+      "category": "偏好",
+      "suggested": true
+    },
+    {
+      "label": "个人宏",
+      "path": "{RoamingAppData}\\audacity\\Macros",
+      "kind": "Directory",
+      "category": "自动化",
+      "suggested": false
+    }
+  ]
+}
