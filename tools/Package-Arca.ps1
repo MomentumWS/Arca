@@ -43,7 +43,7 @@ function Assert-SourceFile([string]$Path, [string]$Root) {
     }
 }
 
-foreach ($name in @('Arca.dll', 'Arca.Cli.dll', 'AppPort.Core.dll', 'coreclr.dll', 'hostfxr.dll', 'PresentationFramework.dll',
+foreach ($name in @('Arca.dll', 'Arca.Cli.dll', 'AppPort.Core.dll',
     'Arca.deps.json', 'Arca.Cli.deps.json', 'Arca.runtimeconfig.json', 'Arca.Cli.runtimeconfig.json')) {
     Assert-SourceFile (Join-Path $publish $name) $publish
 }
@@ -56,11 +56,12 @@ foreach ($name in @('Arca.Cli.dll', 'AppPort.Core.dll')) {
 }
 $runtime = Get-Content -LiteralPath (Join-Path $publish 'Arca.runtimeconfig.json') -Raw | ConvertFrom-Json
 $cliRuntime = Get-Content -LiteralPath (Join-Path $publish 'Arca.Cli.runtimeconfig.json') -Raw | ConvertFrom-Json
-$coreVersion = ($runtime.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App').version
-$desktopVersion = ($runtime.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.WindowsDesktop.App').version
-$cliCoreVersion = ($cliRuntime.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App').version
-if (-not $coreVersion -or -not $desktopVersion -or $cliCoreVersion -ne $coreVersion) {
-    throw 'Desktop and CLI must include matching self-contained runtimes.'
+$desktop = @($runtime.runtimeOptions.frameworks | Where-Object name -eq 'Microsoft.WindowsDesktop.App')
+$cliCore = @($cliRuntime.runtimeOptions.framework, $cliRuntime.runtimeOptions.frameworks) |
+    ForEach-Object { $_ } | Where-Object name -eq 'Microsoft.NETCore.App'
+if ($runtime.runtimeOptions.includedFrameworks -or $cliRuntime.runtimeOptions.includedFrameworks -or
+    $desktop.Count -ne 1 -or $desktop[0].version -notlike '10.*' -or $cliCore.version -notlike '10.*') {
+    throw 'Use .NET 10 framework-dependent win-x64 publish output for both projects.'
 }
 
 $archiveName = 'Arca-' + $version + '-win-x64'
@@ -90,44 +91,28 @@ function Copy-VerifiedFile([string]$Source, [string]$RelativeDestination, [strin
     [void]$expectedFiles.Add([IO.Path]::GetRelativePath($versionedRelease, $destination))
 }
 
-# Use the runtime manifests as the allowlist, so stale files, user backups and test folders are never shipped.
-$assets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($name in @('Arca', 'Arca.Cli')) {
-    $deps = Get-Content -LiteralPath (Join-Path $publish ($name + '.deps.json')) -Raw | ConvertFrom-Json -AsHashtable
-    $target = $deps.targets[$deps.runtimeTarget.name]
-    if (-not $target) { throw "Runtime target is missing from $name.deps.json" }
-    foreach ($library in $target.Values) {
-        foreach ($kind in @('runtime', 'native', 'resources')) {
-            if ($library.ContainsKey($kind)) {
-                foreach ($asset in $library[$kind].Keys) { [void]$assets.Add($asset.Replace('/', '\')) }
-            }
-        }
-    }
-    foreach ($suffix in @('.deps.json', '.runtimeconfig.json')) { [void]$assets.Add($name + $suffix) }
-}
-foreach ($relative in $assets) { Copy-VerifiedFile (Join-Path $publish $relative) ('app\' + $relative) $publish }
-
-# Satellite assemblies must remain beside their parent assemblies in culture subdirectories.
-foreach ($culture in Get-ChildItem -LiteralPath $publish -Directory) {
-    try { [void][Globalization.CultureInfo]::GetCultureInfo($culture.Name) }
-    catch [ArgumentException] { continue }
-    foreach ($satellite in Get-ChildItem -LiteralPath $culture.FullName -File -Filter '*.resources.dll') {
-        $parentAssembly = $satellite.Name.Substring(0, $satellite.Name.Length - '.resources.dll'.Length) + '.dll'
-        if ($assets.Contains($parentAssembly)) {
-            Copy-VerifiedFile $satellite.FullName ('app\' + $culture.Name + '\' + $satellite.Name) $publish
-        }
-    }
+# Package only the app's managed assemblies, host configuration and checked-in rules.
+foreach ($file in 'Arca.dll','Arca.Cli.dll','AppPort.Core.dll','Arca.deps.json','Arca.Cli.deps.json','Arca.runtimeconfig.json','Arca.Cli.runtimeconfig.json') {
+    Copy-VerifiedFile (Join-Path $publish $file) ('app\' + $file) $publish
 }
 $adapterDirectory = Join-Path $publish 'adapters'
-$adapterFiles = @(Get-ChildItem -LiteralPath $adapterDirectory -File -Filter '*.json')
-if ($adapterFiles.Count -eq 0) { throw 'Published adapter rules are missing.' }
-foreach ($file in $adapterFiles) { Copy-VerifiedFile $file.FullName ('app\adapters\' + $file.Name) $publish }
+$adapterFiles = @(Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'adapters') -File -Filter '*.json')
+if ($adapterFiles.Count -eq 0) { throw 'Adapter rules are missing.' }
+foreach ($file in $adapterFiles) {
+    $published = Join-Path $adapterDirectory $file.Name
+    Assert-SourceFile $published $publish
+    if ((Get-FileHash -LiteralPath $published).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+        throw "Stale adapter rule: $($file.Name)"
+    }
+    Copy-VerifiedFile $published ('app\adapters\' + $file.Name) $publish
+}
 
 Copy-VerifiedFile (Join-Path $ProjectRoot 'README.md') 'README.md' $ProjectRoot
 Copy-VerifiedFile (Join-Path $ProjectRoot 'LICENSE') 'LICENSE' $ProjectRoot
 Copy-VerifiedFile (Join-Path $ProjectRoot 'docs\quick-start.txt') '开始使用.txt' $ProjectRoot
-foreach ($file in Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'docs') -File -Recurse) {
-    Copy-VerifiedFile $file.FullName ('docs\' + [IO.Path]::GetRelativePath((Join-Path $ProjectRoot 'docs'), $file.FullName)) $ProjectRoot
+foreach ($doc in 'quick-start.txt','backup-format.md','design.md','software-support.md','validation.md','migration-rights.md',
+    'images\arca-welcome.png','images\arca-workspace.png') {
+    Copy-VerifiedFile (Join-Path $ProjectRoot ('docs\' + $doc)) ('docs\' + $doc) $ProjectRoot
 }
 # Source documentation links to repo adapters; the installed copy links to the packaged application resources.
 $support = Join-Path $versionedRelease 'docs\software-support.md'
@@ -135,21 +120,9 @@ $supportText = [IO.File]::ReadAllText($support).Replace('(../adapters/', '(../ap
 [IO.File]::WriteAllText($support, $supportText, [Text.UTF8Encoding]::new($false))
 if ([IO.File]::ReadAllText($support) -cne $supportText) { throw 'Packaged rule links were not written correctly.' }
 
-$projectPackageCache = Join-Path (Split-Path -Parent $ProjectRoot) '.dotnet-home\.nuget\packages'
-$packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } elseif (Test-Path -LiteralPath $projectPackageCache) {
-    $projectPackageCache
-} else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.nuget\packages' }
-foreach ($item in @(
-    @{ Package = 'microsoft.netcore.app.runtime.win-x64'; Version = $coreVersion; Files = @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT') },
-    @{ Package = 'microsoft.windowsdesktop.app.runtime.win-x64'; Version = $desktopVersion; Files = @('LICENSE') }
-)) {
-    foreach ($name in $item.Files) {
-        $source = Join-Path $packages ($item.Package + '\' + $item.Version + '\' + $name)
-        Copy-VerifiedFile $source ('licenses\' + $item.Package + '\' + $name) $packages
-    }
-}
+Copy-VerifiedFile (Join-Path $ProjectRoot 'licenses\dotnet-apphost.txt') 'licenses\dotnet-apphost.txt' $ProjectRoot
 
-# SDK-native apphosts keep the entry points in the root, with managed code, runtime and languages under app/.
+# SDK apphosts point at the two managed assemblies. Windows resolves the separately installed desktop runtime.
 $hostProject = Join-Path $PSScriptRoot 'Arca.Layout'
 & dotnet run --project $hostProject -c Release -- $publish $versionedRelease
 if ($LASTEXITCODE -ne 0) { throw 'Creating organized application entry points failed.' }

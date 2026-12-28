@@ -9,10 +9,12 @@ $artifacts = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $PSScriptRoot
 $fixture = Join-Path $artifacts ('deployment-checks_' + [Guid]::NewGuid().ToString('N'))
 $working = Join-Path $fixture '独立 工作目录'
 $utf8 = [Text.UTF8Encoding]::new($false)
-$previousEnvironment = @{}
-foreach ($name in @('DOTNET_ROOT', 'DOTNET_ROOT_X64', 'DOTNET_MULTILEVEL_LOOKUP', 'DOTNET_ROLL_FORWARD')) {
-    $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
-}
+$expectedRules = @(Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'adapters') -File -Filter '*.json').Count
+$allowed = @('Arca.exe','Arca.Cli.exe','app\Arca.dll','app\Arca.Cli.dll','app\AppPort.Core.dll')
+$binaries = @(Get-ChildItem -LiteralPath $release -File -Recurse -Force | Where-Object Extension -In '.dll','.exe' |
+    ForEach-Object { [IO.Path]::GetRelativePath($release, $_.FullName) })
+if (Compare-Object $allowed $binaries) { throw 'The package contains missing or unexpected binaries.' }
+if (!(Test-Path -LiteralPath (Join-Path $release 'licenses\dotnet-apphost.txt'))) {throw 'Missing apphost notice.'}
 $passed = $false
 
 function Invoke-Cli([string[]]$Arguments, [int]$ExpectedExit) {
@@ -29,16 +31,12 @@ function Invoke-Cli([string[]]$Arguments, [int]$ExpectedExit) {
 
 try {
     [void][IO.Directory]::CreateDirectory($working)
-    $env:DOTNET_ROOT = Join-Path $fixture 'missing-dotnet'
-    $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT
-    $env:DOTNET_MULTILEVEL_LOOKUP = '0'
-    $env:DOTNET_ROLL_FORWARD = 'Disable'
     Push-Location -LiteralPath $working
     try {
         $process = Start-Process -FilePath $desktop -ArgumentList '--check-installation' -WorkingDirectory $working -WindowStyle Hidden -PassThru -Wait
         if ($process.ExitCode -ne 0) { throw "Root WPF self-check exit: $($process.ExitCode)" }
         $rules = @(Invoke-Cli @('rules') 0)
-        if (-not ($rules -match '共 22 条位置规则')) { throw 'Root CLI did not load all bundled rules.' }
+        if (-not ($rules -match "共 $expectedRules 条位置规则")) { throw 'Root CLI did not load all bundled rules.' }
         [void](Invoke-Cli @('verify', '不存在 的备份.arca') 1)
         $source = [IO.Directory]::CreateDirectory((Join-Path $working '源 资料')).FullName
         [void][IO.Directory]::CreateDirectory((Join-Path $source '空目录'))
@@ -72,7 +70,6 @@ try {
     finally { Pop-Location }
 }
 finally {
-    foreach ($name in $previousEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name]) }
     if ($passed) {
         $resolved = [IO.Path]::GetFullPath($fixture)
         if ([IO.Path]::GetDirectoryName($resolved) -ne $artifacts -or [IO.Path]::GetFileName($resolved) -notmatch '^deployment-checks_[a-f0-9]{32}$') {
@@ -87,5 +84,5 @@ finally {
     elseif (Test-Path -LiteralPath $fixture) { Write-Output "Retained deployment fixture: $fixture" }
 }
 if ($passed) {
-    Write-Output 'PASS root deployment: WPF and 22 rules without external runtime; CLI stdout/exit codes; relative Chinese/space paths; backup/verify/restore SHA256.'
+    Write-Output "PASS framework-dependent package: only five Arca binaries, WPF and $expectedRules rules, CLI round trip and SHA-256."
 }

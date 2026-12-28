@@ -141,6 +141,10 @@ $checks = [Collections.Generic.List[string]]::new()
 try {
     # Enumerate only the organized, allowlisted release. Never consume a user's working backup directories.
     $allowedRoots = @('app','docs','licenses')
+    $permittedBinaries = @('Arca.exe','Arca.Cli.exe','app\Arca.dll','app\Arca.Cli.dll','app\AppPort.Core.dll')
+    $binaryPaths = @(Get-ChildItem -LiteralPath $release -Recurse -Force -File | Where-Object Extension -In '.exe','.dll' |
+        ForEach-Object { [IO.Path]::GetRelativePath($release, $_.FullName) })
+    if (Compare-Object $permittedBinaries $binaryPaths) {throw 'Unexpected or missing binaries in framework-dependent MSI.'}
     foreach ($item in Get-ChildItem -LiteralPath $release -Force) {
         Assert-Artifact $item.FullName
         if ($item.PSIsContainer) { if ($item.Name -notin $allowedRoots) { throw "Unexpected release directory: $($item.Name)" } }
@@ -267,8 +271,8 @@ try {
 
     foreach($style in @(@('Body','Microsoft YaHei UI',9,0,0),@('Title','Microsoft YaHei UI',16,6701322,1),@('Small','Microsoft YaHei UI',8,7368816,0))) { Add-Row 'TextStyle' @('TextStyle','FaceName','Size','Color','StyleBits') $style }
     Dialog 'WelcomeDlg' '欢迎安装栖迁 Arca' 'Next' 'Next' 'Cancel'
-    Control 'WelcomeDlg' 'Body' 'Text' 22 70 356 100 "软件迁移与数据保全`r`n`r`n安装版本：[ProductVersion]（64 位）`r`n安装范围：仅当前 Windows 用户`r`n`r`n向导将安装软件、运行环境和开始菜单入口。"
-    Control 'WelcomeDlg' 'Hint' 'Text' 22 202 356 24 '{\Small}建议先关闭正在运行的 Arca；已有备份与恢复资料由你自行保存。'
+    Control 'WelcomeDlg' 'Body' 'Text' 22 70 356 100 "软件迁移与数据保全`r`n`r`n安装版本：[ProductVersion]（64 位）`r`n安装范围：仅当前 Windows 用户`r`n`r`n运行需要微软 .NET 10 桌面运行时（x64），请从微软官网下载。"
+    Control 'WelcomeDlg' 'Hint' 'Text' 22 202 356 24 '{\Small}运行时下载  dotnet.microsoft.com/download/dotnet/10.0'
     Control 'WelcomeDlg' 'Next' 'PushButton' 240 258 65 20 '下一步 >' 'Cancel';Cancel 'WelcomeDlg';Event 'WelcomeDlg' 'Next' 'NewDialog' 'InstallDirDlg'
     Dialog 'InstallDirDlg' '选择安装位置' 'PathLabel' 'Next' 'Cancel'
     Control 'InstallDirDlg' 'Body' 'Text' 22 60 356 40 '软件安装到当前用户目录。你也可以输入其他有写入权限的专用目录。'

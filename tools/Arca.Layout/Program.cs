@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Microsoft.NET.HostModel.AppHost;
 
 internal static class Program
@@ -18,7 +17,7 @@ internal static class Program
             var target = Path.GetFullPath(args[1]);
             if (!Directory.Exists(source) || !Directory.Exists(Path.Combine(target, "app")))
                 throw new DirectoryNotFoundException("Published source and the release app directory must already exist.");
-            var template = args.Length == 3 ? Path.GetFullPath(args[2]) : ResolveTemplate(source);
+            var template = args.Length == 3 ? Path.GetFullPath(args[2]) : ResolveTemplate();
             if (!File.Exists(template)) throw new FileNotFoundException("The matching raw SDK apphost template is unavailable; supply its path explicitly.", template);
             foreach (var (name, graphical) in new[] { ("Arca", true), ("Arca.Cli", false) })
             {
@@ -28,11 +27,7 @@ internal static class Program
                 if (!Hash(assembly).SequenceEqual(Hash(original))) throw new InvalidDataException("Release managed assembly differs from the source: " + name);
                 var executable = Path.Combine(target, name + ".exe");
                 HostWriter.CreateAppHost(template, executable, Path.Combine("app", name + ".dll"),
-                    windowsGraphicalUserInterface: graphical, assemblyToCopyResourcesFrom: assembly,
-                    dotNetSearchOptions: new HostWriter.DotNetSearchOptions
-                    {
-                        Location = HostWriter.DotNetSearchOptions.SearchLocation.AppLocal
-                    });
+                    windowsGraphicalUserInterface: graphical, assemblyToCopyResourcesFrom: assembly);
                 Console.WriteLine($"Created same-process apphost: {executable} -> app/{name}.dll");
             }
             return 0;
@@ -44,15 +39,18 @@ internal static class Program
         }
     }
 
-    private static string ResolveTemplate(string source)
+    private static string ResolveTemplate()
     {
-        using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(source, "Arca.runtimeconfig.json")));
-        var version = config.RootElement.GetProperty("runtimeOptions").GetProperty("includedFrameworks").EnumerateArray()
-            .Single(framework => framework.GetProperty("name").GetString() == "Microsoft.NETCore.App").GetProperty("version").GetString();
+        // The minimum runtime in a framework-dependent config is not the SDK apphost pack version.
         var runtimeDirectory = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
         var dotnetRoot = runtimeDirectory.Parent?.Parent?.Parent?.FullName
             ?? throw new InvalidOperationException("Cannot resolve the SDK runtime root.");
-        return Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Host.win-x64", version!, "runtimes", "win-x64", "native", "apphost.exe");
+        var packs = new DirectoryInfo(Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Host.win-x64"));
+        var pack = packs.EnumerateDirectories()
+            .Where(entry => Version.TryParse(entry.Name, out var v) && v.Major == Environment.Version.Major)
+            .OrderByDescending(entry => Version.Parse(entry.Name)).FirstOrDefault()
+            ?? throw new FileNotFoundException("Install the Windows x64 apphost pack matching this SDK.");
+        return Path.Combine(pack.FullName, "runtimes", "win-x64", "native", "apphost.exe");
     }
 
     private static byte[] Hash(string path)

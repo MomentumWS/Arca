@@ -139,8 +139,9 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             Package? previous = null;
             if (hostedScenario == "upgrade")
             {
-                var baseline = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Arca-1.1.0-win-x64-Setup.msi");
-                previous = Package.Load(baseline, "1.1.0", ReleasedHash, Path.Combine(root, "cache-old"), Log);
+                var baseline = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP")!, "Arca-1.2.0-win-x64-Setup.msi");
+                var baselineHash = Environment.GetEnvironmentVariable("ARCA_BASELINE_SHA256") ?? throw new InvalidDataException("升级样本缺少构建记录。");
+                previous = Package.Load(baseline, "1.2.0", baselineHash, Path.Combine(root, "cache-old"), Log);
             }
             else if (hostedScenario is null)
             {
@@ -168,6 +169,11 @@ internal sealed class Acceptance(Action<string> display, string? hostedScenario 
             if (previous is not null)
             {
                 VerifyRemoved(previous.ProductCode);
+                if (hostedScenario == "upgrade")
+                    foreach (var file in previous.Files.Where(old => !current.Files.Any(item =>
+                        item.Relative.Equals(old.Relative, StringComparison.OrdinalIgnoreCase))))
+                        if (File.Exists(Path.Combine(install, file.Relative)))
+                            throw new InvalidDataException("升级后仍有旧版运行库或安装文件：" + file.Relative);
                 if (File.ReadAllText(sentinel) != sentinelText) throw new InvalidDataException("升级改变了自建资料。");
                 Pass($"从 {previous.Version} 升级后保留自选安装目录和自建资料，旧产品记录已清除。");
             }
