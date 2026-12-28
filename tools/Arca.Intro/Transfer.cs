@@ -7,7 +7,7 @@ internal static partial class Film
 {
     static void Bundle()
     {
-        Enter(.2,()=>Label("三项设置，打包成一个文件。",98,139,66,Fg));
+        Enter(.2,()=>Heading("三项设置，打包成一个文件。",98,139,66,Fg));
         Frame("settings-backup",new Rect(0,0,816,423),96,316,1000,.3,()=>{
             Spotlight(new(35,335,373,45),1.05,3.16);
             Spotlight(new(409,335,375,45),3.18,5.5);
@@ -42,7 +42,7 @@ internal static partial class Film
     }
     static void Options()
     {
-        Enter(.2,()=>Label("需要写回时，逐项确认。",97,142,66,Fg));
+        Enter(.2,()=>Heading("需要写回时，逐项确认。",97,142,66,Fg));
         Frame("review-environment",new Rect(10,178,980,128),105,290,1708,.34,()=>{
             Spotlight(new(28,198,132,43),1.02);
         });
@@ -84,7 +84,7 @@ internal static partial class Film
     }
     static void Check()
     {
-        Enter(.27,()=>Label("换了路径，设置还在。",95,139,66,White));
+        Enter(.27,()=>Heading("换了路径，设置还在。",95,139,66,White));
         Enter(.4,()=>Computer(137,331,1.21,1,false));
         Enter(.6,()=>Computer(1298,331,1.21,Reveal(2.5,.8),true));
         Enter(.76,()=>{
@@ -106,8 +106,8 @@ internal static partial class Film
     {
         var u=Reveal(.25,.83);
         Folder(960-135*(.65+.16*u),222+35*(1-u),.65+.16*u,u);
-        Enter(.4,()=>Label("栖迁 Arca",960,446,105,White,1,.5));
-        Enter(.69,()=>Label("带走设置，也带走你的工作习惯。",960,620,48,Sky,1,.5));
+        Enter(.4,()=>Heading("栖迁 Arca",960,446,105,White,1,.5));
+        Enter(.69,()=>Heading("带走设置，也带走你的工作习惯。",960,620,48,Sky,1,.5));
         Enter(1.1,()=>{
             Label("1.3  功能预览    /    Windows x64    /    MomentumWS",960,784,32,White,1,.5);
             Label("github.com/MomentumWS/Arca",960,844,32,"#BBCEE8",3,.5);

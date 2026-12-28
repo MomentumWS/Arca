@@ -64,9 +64,9 @@ internal static partial class Film
         var size=1.31+.17*Reveal(0,.95);
         Folder(x-135*size, y-82*size+6*Math.Sin(Time*1.6),size,Reveal(.22,1.02));
         Enter(.04,()=>Label("MomentumWS",114,164,35,Sky,2));
-        Enter(.24,()=>Label("栖迁 Arca",102,325,133,White));
-        Enter(.52,()=>Label("换一台电脑。",111,556,67,"#BEDCFF"));
-        Enter(.86,()=>Label("带走熟悉的设置。",111,657,67,White));
+        Enter(.24,()=>Heading("栖迁 Arca",102,325,133,White));
+        Enter(.52,()=>Heading("换一台电脑。",111,556,67,"#BEDCFF"));
+        Enter(.86,()=>Heading("带走熟悉的设置。",111,657,67,White));
         Enter(1.24,()=>{
             Box(115,889,64,5,Sky);
             Label("1.3  功能预览",204,865,34,Sky);
@@ -74,8 +74,8 @@ internal static partial class Film
     }
     static void Feature(string line1,string line2,string detail,string? more=null)
     {
-        Enter(.21,()=>Label(line1,101,303,68,Fg));
-        Enter(.42,()=>Label(line2,101,393,68,Accent));
+        Enter(.21,()=>Heading(line1,101,303,68,Fg));
+        Enter(.42,()=>Heading(line2,101,393,68,Accent));
         Enter(.75,()=>{
             Box(105,542,62,5,Accent);
             Label(detail,103,590,32,Sub,0);
@@ -147,8 +147,8 @@ internal static partial class Film
     {
         var p=Ease((Time-.4)/1.1);
         Label(((int)Math.Round(22+28*p)).ToString(),104,220,305,White,2);
-        Enter(.61,()=>Label("款软件的位置规则",118,631,50,Sky));
-        Enter(1.19,()=>Label("本次新增 28 款",121,717,34,Sub,0));
+        Enter(.61,()=>Heading("款软件的位置规则",118,631,50,Sky));
+        Enter(1.19,()=>Heading("本次新增 28 款",121,717,34,Sub,0));
         var rows=new[] { ("Blender","用户偏好"),("Krita","笔刷预设"),("KiCad","快捷键"),("PowerToys","自定义窗口分区") };
         for(var i=0;i<rows.Length;i++)
         {
@@ -177,7 +177,7 @@ internal static partial class Film
     }
     static void Select()
     {
-        Enter(.21,()=>Label("哪些要带走，由你勾选。",98,140,66,Fg));
+        Enter(.21,()=>Heading("哪些要带走，由你勾选。",98,140,66,Fg));
         var checkedNow=Time>=2.92;
         Frame(checkedNow?"main-minimum":"two-settings",new Rect(350,118,675,481),104,275,928,.23,()=>{
             Spotlight(new(371,450,639,59),1.35,3.9);

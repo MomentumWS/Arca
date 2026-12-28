@@ -29,7 +29,8 @@ internal static partial class Film
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args.Length != 2) throw new ArgumentException("Supply the FFmpeg executable and the destination.");
+        if (args.Length is < 2 or > 3 || (args.Length == 3 && args[2] != "--edit"))
+            throw new ArgumentException("Supply the FFmpeg executable and the destination, optionally --edit.");
         var dest = Directory.CreateDirectory(Path.GetFullPath(args[1])).FullName;
         foreach (var name in new[] { "welcome-minimum", "rules-blender", "main-minimum", "two-settings", "settings-backup", "review-package", "review-environment" })
         {
@@ -40,6 +41,12 @@ internal static partial class Film
             image.EndInit();
             image.Freeze();
             Screens.Add(name, image);
+        }
+
+        if (args.Length == 3)
+        {
+            RenderEdit(args[0], dest);
+            return;
         }
 
         var visual = new DrawingVisual();

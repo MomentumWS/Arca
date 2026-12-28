@@ -6,11 +6,12 @@ namespace Arca.Intro;
 internal static partial class Film
 {
     // Only original interface foley. Shape noise into a moving paper swish and a key press.
-    static void WriteEffects(string path)
+    static void WriteEffects(string path, string? stems = null)
     {
         const int rate=48000;
         var random=new Random(27121);
         var samples=new double[(int)(Cuts[^1]*rate)*2];
+        var clicks = stems is null ? null : new double[samples.Length];
         void Noise(double at,double duration,double intensity,double filterA,double filterB,bool click,double pan)
         {
             var first=(int)(at*rate);
@@ -28,6 +29,11 @@ internal static partial class Film
                 if (first+i >= samples.Length/2) break;
                 samples[(first+i)*2]+=k*(1-side*.48);
                 samples[(first+i)*2+1]+=k*(1+side*.48);
+                if (click && clicks != null)
+                {
+                    clicks[(first+i)*2]+=k*(1-side*.48);
+                    clicks[(first+i)*2+1]+=k*(1+side*.48);
+                }
             }
         }
         void Tap(double at,double volume)
@@ -41,11 +47,22 @@ internal static partial class Film
             Tap(stamp,stamp is 24.92 or 38.94 ? .67 : .37);
         Noise(46.9,1.96,.27,.038,.005,false,1);
         var peak=samples.Max(x=>Math.Abs(x));
-        using var writer=new BinaryWriter(File.Create(path),Encoding.ASCII);
-        writer.Write("RIFF"u8);writer.Write(36+samples.Length*2);
-        writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)2);
-        writer.Write(rate);writer.Write(rate*4);writer.Write((short)4);writer.Write((short)16);
-        writer.Write("data"u8);writer.Write(samples.Length*2);
-        foreach(var sample in samples) writer.Write((short)Math.Round(10500*sample/peak));
+        short Level(double value) => checked((short)Math.Round(10500*value/peak));
+        void WriteWav(string filename, Func<int, short> value)
+        {
+            using var writer = new BinaryWriter(new BufferedStream(File.Create(filename)), Encoding.ASCII);
+            writer.Write("RIFF"u8); writer.Write(36+samples.Length*2);
+            writer.Write("WAVEfmt "u8); writer.Write(16); writer.Write((short)1); writer.Write((short)2);
+            writer.Write(rate); writer.Write(rate*4); writer.Write((short)4); writer.Write((short)16);
+            writer.Write("data"u8); writer.Write(samples.Length*2);
+            for (var i=0; i<samples.Length; i++) writer.Write(value(i));
+        }
+        WriteWav(path, i => Level(samples[i]));
+        if (stems != null && clicks != null)
+        {
+            WriteWav(Path.Combine(stems,"A1-Clicks.wav"), i => Level(clicks[i]));
+            // Subtract quantized samples so the sum is bit-exact even for simultaneous cues.
+            WriteWav(Path.Combine(stems,"A2-Movement.wav"), i => checked((short)(Level(samples[i])-Level(clicks[i]))));
+        }
     }
 }
