@@ -69,6 +69,8 @@ jobs:
           ./tools/Test-ArcaPortableApp.ps1 -CliExecutable "artifacts/releases/Arca-$version-win-x64/Arca.Cli.exe"
       - name: Build MSI and verify its embedded files
         run: ./tools/Build-ArcaInstaller.ps1
+      - name: Build and check offline distribution
+        run: ./tools/Build-ArcaOffline.ps1
       # Historical installers are on hold. Build the previous tag from source in this job only.
       - name: Check out 1.2.0 for an isolated upgrade
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,8 +109,6 @@ jobs:
               throw "Windows Installer check failed ($scenario)."
             }
           }
-      - name: Build and check offline distribution
-        run: ./tools/Build-ArcaOffline.ps1
       - name: Report package inventory
         run: |
           Get-ChildItem -LiteralPath artifacts/releases -File | Select-Object Name,Length

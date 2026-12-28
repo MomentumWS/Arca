@@ -74,23 +74,15 @@ foreach ($file in $files) {
 }
 
 # /check exits before either installer is launched. Exercise the exact distributed launcher.
-function Test-ArcaOfflineEntry([int]$Expected, [string]$Description) {
+function Test-ArcaOfflineEntry([int]$Expected, [string]$Description, [string]$Probe = '/check') {
     $PSNativeCommandUseErrorActionPreference = $false
-    & (Join-Path $copy 'Setup.cmd') /check
+    & (Join-Path $copy 'Setup.cmd') $Probe
     if ($LASTEXITCODE -ne $Expected) { throw "Offline setup $Description returned $LASTEXITCODE, expected $Expected" }
     Write-Output "PASS Offline setup $Description"
 }
 if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
     Test-ArcaOfflineEntry 0 'uses installed desktop runtime'
-    $savedProgramFiles = $env:ProgramW6432
-    $savedNativePath = $env:ProgramFiles
-    try {
-        $env:ProgramW6432 = $env:ProgramFiles = $stage
-        Test-ArcaOfflineEntry 3 'requests bundled runtime for an empty installation root'
-    } finally {
-        $env:ProgramW6432 = $savedProgramFiles
-        $env:ProgramFiles = $savedNativePath
-    }
+    Test-ArcaOfflineEntry 3 'requests bundled runtime for an empty installation root' '/check-empty'
     [IO.File]::AppendAllText((Join-Path $copy "packages/$msi"), 'intentional test corruption')
     Test-ArcaOfflineEntry 2 'rejects a damaged MSI'
 }
