@@ -96,6 +96,11 @@ internal static class Program
                 Require(catalogDetails.Text.Contains("https://") && locations.Items.Count > 0,
                     "Each catalog selection renders locations and official sources");
             }
+            for (var length=1; length<"Blender".Length; length++)
+            {
+                catalogSearch.Text = "Blender"[..length];
+                Render(catalog, 940, 680, Path.Combine(output, $"arca-find-{length}.png"));
+            }
             catalogSearch.Text = "Blender";
             Require(catalogList.Items.Count == 1 && locations.Items.Count == 2, "Blender versioned preferences and start file");
             Render(catalog, 940, 680, Path.Combine(output, "arca-rules-blender.png"));
@@ -164,6 +169,7 @@ internal static class Program
             ((RadioButton)restore.FindName("EnvironmentMode")).IsChecked = true;
             Require(((TabControl)restore.FindName("MappingTabs")).SelectedIndex == 0,
                 "Choosing software recovery always opens the installation review tab");
+            Render(restore, 1000, 720, Path.Combine(output, "arca-review-environment.png"));
             ((TextBox)restore.FindName("BundlePath")).Clear();
             DesktopRegressionChecks.Run(restore, plan);
             restore.Close();
@@ -210,7 +216,7 @@ internal static class Program
             visual.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width * 2, height * 2, 192, 192, PixelFormats.Pbgra32);
         var backdrop = new DrawingVisual();
         using (var drawing = backdrop.RenderOpen())
             drawing.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
